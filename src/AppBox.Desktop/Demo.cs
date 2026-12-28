@@ -127,7 +127,7 @@ partial class Demo {
  FrameworkElement Icon(Item a){if(a.img!=null)return new Image{Source=a.img,Width=32,Height=32};return new Border{Width=32,Height=32,CornerRadius=new CornerRadius(8),Background=C("#6545D9"),Child=T("  "+a.name[0],16,"White",true)};}
  void Nav(string label,string glyph,int n,string target="Nav"){
  var txt=T(label,14);txt.ClearValue(TextBlock.ForegroundProperty);txt.Margin=new Thickness(14,0,0,0);
- var b=B(H(I(glyph,17),txt),()=>{if(n==5){Launcher();return;}if(n==7){QuickSettings();return;}if(n==6){ShowEngine();return;}page=n;selected=null;F<TextBox>("Search").Clear();Refresh();});
+ var b=B(H(I(glyph,17),txt),()=>{if(n==5){Launcher();return;}if(n==7){QuickSettings();return;}if(n==8){BackupCenter();return;}if(n==6){ShowEngine();return;}page=n;selected=null;F<TextBox>("Search").Clear();Refresh();});
  b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Height=40;b.Margin=new Thickness(0,2,0,2);b.Padding=new Thickness(15,0,0,0);nav.Add(b);Put(target,b);}
  void Group(string s){var t=T(s,12,"#746C87");t.Margin=new Thickness(14,23,0,9);Put("Nav",t);}
  void Cells(Grid g,params FrameworkElement[] v){int i=0;foreach(var x in v){g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(new[]{2.12,1,1,.91,1.22}[i],GridUnitType.Star)});Grid.SetColumn(x,i++);x.Margin=new Thickness(14,0,0,0);g.Children.Add(x);}}
@@ -176,7 +176,7 @@ partial class Demo {
  Work("更新窗口权限",async()=>{await catalog.ChangeModeAsync(p,!p.Compatible);Reload();});
  });
  mode.IsEnabled=!a.live;mode.Foreground=C(blue);mode.Margin=new Thickness(0,0,0,10);mode.HorizontalAlignment=HorizontalAlignment.Left;
- Put("Modal",H(mode,B("文件与空间",()=>FilesPanel(a))));}
+ Put("Modal",H(mode,B("文件与空间",()=>FilesPanel(a)),B("快照与导出",()=>Snapshots(p))));}
  if(Directory.Exists(location))actions.Children.Add(B("打开目录",()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe"){ArgumentList={location}})));
  if(p.State=="ready"&&!(p.Native&&a.live))actions.Children.Add(B(a.live?"停止":"启动",()=>Toggle(a)));
  var delete=B(p.Native?"移除":p.State=="ready"?"卸载":"重试清理",()=>Remove(a));delete.Foreground=C("#E85D65");actions.Children.Add(delete);}
@@ -250,7 +250,7 @@ partial class Demo {
  A("TrafficMonitor",@"D:\TrafficMonitor\TrafficMonitor.exe",.21,false,false);
  LoadLibrary();}else Connect();
  Nav("应用库","\uECAA",0);Nav("正在运行","\uE768",1);Nav("我的收藏","\uE734",2);Group("管理");Nav("文件管理","\uE838",3);Nav("空间分析","\uE9D9",4);
- Draw();Nav("快捷启动    Ctrl K","\uE721",5,"Bottom");Nav("引擎状态","\uE946",6,"Bottom");Nav("快捷设置","\uE713",7,"Bottom");
+ Nav("备份与恢复","\uE898",8);Draw();Nav("快捷启动    Ctrl K","\uE721",5,"Bottom");Nav("引擎状态","\uE946",6,"Bottom");Nav("快捷设置","\uE713",7,"Bottom");
  Action maximize=()=>w.WindowState=w.WindowState==WindowState.Normal?WindowState.Maximized:WindowState.Normal;
  Put("WinBtns",B(I("\uE921",11),()=>w.WindowState=WindowState.Minimized));Put("WinBtns",B(I("\uE922",11),maximize));Put("WinBtns",B(I("\uE8BB",11),()=>w.Close()));
  MouseButtonEventHandler drag=(s,e)=>{if(e.ChangedButton!=MouseButton.Left)return;if(e.ClickCount==2)maximize();else w.DragMove();};
