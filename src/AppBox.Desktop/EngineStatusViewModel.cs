@@ -14,7 +14,7 @@ internal record EngineStatusViewModel(string Title, string Description)
                 $"Sandboxie 核心   {state.Version}\n" +
                 $"后台服务   {(state.ServiceRunning ? "运行中" : "未运行")}     驱动   {(state.DriverRunning ? "运行中" : "未运行")}\n" +
                 $"配置读取   {(state.CanQuery ? "正常" : "未验证")}\n\n" +
-                "已支持 ZIP 便携应用。应用启动时使用独立沙盒。");
+                "便携应用和安装包使用独立沙盒，原生应用直接运行。");
         }
         catch (Exception e)
         {

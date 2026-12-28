@@ -24,6 +24,7 @@ public sealed partial class Sandboxie
     internal async Task CreateAsync(Package p)
     {
         p.Check();
+        if (p.Native) throw new IOException("原生应用没有沙盒。");
         if ((await Ini("query", p.Id)).Length > 0) throw new IOException("同名沙盒已存在。");
         foreach (var (key, value) in new (string, string)[]{
             ("FileRootPath",p.Box),("ConfigLevel","10"),("DropAdminRights","y"),
@@ -37,6 +38,7 @@ public sealed partial class Sandboxie
     async Task Verify(Package p)
     {
         p.Check();
+        if (p.Native) throw new IOException("原生应用没有沙盒。");
         if (!await OwnsBox(p))
             throw new IOException("沙盒不存在或不属于这个应用。");
     }
@@ -44,6 +46,7 @@ public sealed partial class Sandboxie
     public async Task<bool> ActiveAsync(Package p)
     {
         p.Check();
+        if (p.Native) throw new IOException("原生应用没有沙盒。");
         var output = await Run(StartPath, "/box:" + p.Id, "/silent", "/listpids");
         if (!int.TryParse(output.Split(['\r', '\n'])[0], out var count)) throw new IOException("无法读取进程列表。");
         return count > 0;
@@ -54,16 +57,20 @@ public sealed partial class Sandboxie
         if (p.State != "ready" || !File.Exists(p.Exe) || await Ini("query", p.Id, "Enabled") != "y")
             throw new IOException("应用未就绪或入口缺失。");
         Package.CheckPath(Path.GetDirectoryName(p.Exe)!);
+        if (File.GetAttributes(p.Exe).HasFlag(FileAttributes.ReparsePoint)) throw new IOException("入口是链接。");
+        await VerifyMode(p);
         if (await ActiveAsync(p)) return;
-        var info = new ProcessStartInfo(StartPath) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(p.Exe)! };
+        var info = new ProcessStartInfo(StartPath) { UseShellExecute = false, WorkingDirectory = p.Installed ? home : Path.GetDirectoryName(p.Exe)! };
         info.ArgumentList.Add("/box:" + p.Id);
         info.ArgumentList.Add("/silent");
-        info.ArgumentList.Add(p.Exe);
+        info.ArgumentList.Add(p.LaunchPath);
         using var launcher = Process.Start(info) ?? throw new IOException("启动失败。");
         for (int i = 0; i < 14; i++)
         {
             await Task.Delay(250);
-            if (await ActiveAsync(p)) return;
+            if (File.GetAttributes(p.Exe).HasFlag(FileAttributes.ReparsePoint)) throw new IOException("入口是链接。");
+        await VerifyMode(p);
+        if (await ActiveAsync(p)) return;
             if (launcher.HasExited && launcher.ExitCode != 0) break;
         }
         throw new IOException("未检测到持续运行的应用进程。");
@@ -82,6 +89,7 @@ public sealed partial class Sandboxie
     internal async Task DetachAsync(Package p)
     {
         p.Check();
+        if (p.Native) throw new IOException("原生应用没有沙盒。");
         if ((await Ini("query", p.Id)).Length == 0) return;
         await Verify(p);
         if (await Ini("query", p.Id, "Enabled") == "y") await StopAsync(p);
