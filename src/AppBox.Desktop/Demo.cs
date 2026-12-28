@@ -1,0 +1,242 @@
+﻿using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Interop;
+using System.Reflection;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+partial class Demo {
+ Window w; List<Item> apps=new List<Item>(); int page;bool sort;List<Button> nav=new List<Button>();string blue="#6545D8",ink="#232436",gray="#77798D";
+ T F<T>(string n) where T:FrameworkElement{return (T)w.FindName(n);}
+
+ readonly Dictionary<string,string[]> palette=new Dictionary<string,string[]>{
+  {"#FEFEFF",new[]{"Surface","#202126"}},
+  {"#FFFFFF",new[]{"Panel","#2B2C33"}},
+  {"#CFFFFFFF",new[]{"FrameEdge","#17FFFFFF"}},
+  {"#292535",new[]{"MainText","#F5F4FA"}},
+  {"#232436",new[]{"Text","#F1F1F6"}},
+  {"#77798D",new[]{"Secondary","#ACB0BE"}},
+  {"#546078",new[]{"Toolbar","#C6CAD7"}},
+  {"#746C87",new[]{"Muted","#B7B1C7"}},
+  {"#443F5C",new[]{"Navigation","#E0DDEC"}},
+  {"#C0FFFFFF",new[]{"Selected","#23FFFFFF"}},
+  {"#6545D8",new[]{"Accent","#C4B6FF"}},
+  {"#292735",new[]{"Primary","#7059D9"}},
+  {"#F0EDFF",new[]{"Tab","#40375C"}},
+  {"#F6F6FA",new[]{"Summary","#2B2C34"}},
+  {"#55566A",new[]{"Legend","#C4C4CF"}},
+  {"#656578",new[]{"Label","#C0BFCC"}},
+  {"#F5F7FA",new[]{"Search","#303138"}},
+  {"#73809A",new[]{"SearchIcon","#B2B6C6"}},
+  {"#8993A6",new[]{"Hint","#A9AEBD"}},
+  {"#18243B",new[]{"Input","#F6F6FA"}},
+  {"#104662E6",new[]{"Hover","#17FFFFFF"}},
+  {"#204662E6",new[]{"Pressed","#2BFFFFFF"}},
+  {"#DEE4EF",new[]{"Scroll","#50525E"}},
+  {"#FAFAFC",new[]{"Header","#27282E"}},
+  {"#F8FAFF",new[]{"RowHover","#2C2D35"}},
+  {"#EFF2F7",new[]{"Separator","#35363E"}},
+  {"#F1F4F8",new[]{"Stop","#363842"}},
+  {"#F2EFFF",new[]{"Run","#403757"}},
+  {"#BCC5D4",new[]{"Inactive","#858B9A"}},
+  {"#108961",new[]{"Running","#68D9AF"}},
+  {"#FCFAFAFE",new[]{"SearchSheet","#FC292A31"}},
+  {"#EDEDF3",new[]{"Key","#41424D"}},
+  {"#9797A5",new[]{"Placeholder","#B9BAC7"}},
+  {"#797988",new[]{"Magnifier","#B9BDCB"}},
+  {"#E2E2EA",new[]{"Line","#484A55"}},
+  {"#F4F7FC",new[]{"Import","#383A44"}},
+  {"#56132043",new[]{"Overlay","#89030711"}},
+  {"#FEFFFFFF",new[]{"SheetEdge","#34FFFFFF"}},
+  {"#6545D9",new[]{"Highlight","#6951D6"}},
+  {"#DEDDFB",new[]{"Sky","#35334B"}},
+  {"#EFECF9",new[]{"Mist","#2C2E3D"}},
+  {"#FADAD2",new[]{"Rose","#40313B"}},
+  {"#EDD3E5",new[]{"Dusk","#392F41"}},
+  {"#171329",new[]{"ShadowColor","#000000"}},
+  {"#423568",new[]{"InnerShadow","#07070A"}},
+ };
+ readonly Dictionary<string,SolidColorBrush> brushes=new Dictionary<string,SolidColorBrush>();
+ bool dark;
+ Color Tone(string key){return (Color)ColorConverter.ConvertFromString(dark&&palette.ContainsKey(key)?palette[key][1]:key);}
+ Brush C(string c){
+ SolidColorBrush b;
+ if(!brushes.TryGetValue(c,out b)) brushes[c]=b=new SolidColorBrush(Tone(c));
+ return b;
+ }
+ bool SystemDark(){
+ return Convert.ToInt32(Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1))==0;
+ }
+ void Theme(bool night){
+ dark=night;
+ foreach(var p in palette){
+ var key=p.Value[0];var tone=Tone(p.Key);
+ switch(key){
+ case "Sky":case "Mist":case "Rose":case "Dusk":case "ShadowColor":case "InnerShadow":
+ Application.Current.Resources[key]=tone;break;
+ default:Application.Current.Resources[key]=new SolidColorBrush(tone);break;
+ }
+ SolidColorBrush b;
+ if(brushes.TryGetValue(p.Key,out b)&&!b.IsFrozen)b.Color=tone;
+ }
+ }
+ void PreferenceChanged(object sender,Microsoft.Win32.UserPreferenceChangedEventArgs args){
+ w.Dispatcher.BeginInvoke(new Action(()=>{bool next=SystemDark();if(next!=dark)Theme(next);}));
+ }
+
+ TextBlock T(string s,double size=14,string color="#232436",bool bold=false){return new TextBlock{Text=s,FontSize=size,Foreground=C(color),FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis};}
+ TextBlock I(string s,double size=16){var a=T(s,size);a.FontFamily=new FontFamily("Segoe MDL2 Assets");a.ClearValue(TextBlock.ForegroundProperty);return a;}
+ StackPanel H(params UIElement[] items){var p=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};foreach(var e in items)p.Children.Add(e);return p;}
+ Button B(object label,Action click){var b=new Button{Content=label};b.Click+=(s,e)=>click();return b;}
+ void Put(string name,UIElement a){F<Panel>(name).Children.Add(a);}
+
+
+ async void ShowEngine(){
+   Dialog("引擎状态","正在读取本机服务和驱动状态…");
+   var body=(TextBlock)F<StackPanel>("Modal").Children[1];
+   body.TextWrapping=TextWrapping.Wrap;
+   var vm=await AppBox.Desktop.EngineStatusViewModel.ReadAsync();
+   body.Text=vm.Title+"\n\n"+vm.Description;
+ }
+ void Draw(){
+ var root=F<Grid>("Root");var shadow=F<Border>("Shadow");
+ Action layout=()=>{
+ bool full=w.WindowState==WindowState.Maximized;
+ shadow.Visibility=full?Visibility.Collapsed:Visibility.Visible;
+ root.Margin=full?new Thickness(0):new Thickness(28);
+ root.Clip=full?null:new RectangleGeometry(new Rect(0,0,root.ActualWidth,root.ActualHeight),16,16);
+ };
+ root.SizeChanged+=(s,e)=>layout();w.StateChanged+=(s,e)=>layout();layout();
+ int j=0;foreach(string text in new[]{"应用  9.2 GB","数据  6.8 GB","缓存  2.6 GB"})Put("Legend",H(new Border{Width=7,Height=7,CornerRadius=new CornerRadius(4),Background=C(new[]{"#8A80D4","#81B6B9","#D4BDC1"}[j++]),Margin=new Thickness(0,0,6,0)},T(text+"      ",12,"#55566A")));
+ }
+ class Item{public string name,cat,path,tags="";public bool manual;public double size;public bool live,fav;public ImageSource img;}
+ [DllImport("shell32.dll",CharSet=CharSet.Unicode)]static extern uint ExtractIconEx(string f,int i,out IntPtr l,IntPtr s,uint n);
+ [DllImport("user32.dll")]static extern bool DestroyIcon(IntPtr h);
+ void A(string name,string file,double size,bool run,bool fav){
+ var a=new Item{name=name,path=file,size=size,live=run,fav=fav};apps.Add(a);IntPtr h;
+ if(File.Exists(file)&&ExtractIconEx(file,0,out h,IntPtr.Zero,1)>0&&h!=IntPtr.Zero){a.img=Imaging.CreateBitmapSourceFromHIcon(h,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());DestroyIcon(h);}
+ }
+ FrameworkElement Icon(Item a){if(a.img!=null)return new Image{Source=a.img,Width=32,Height=32};return new Border{Width=32,Height=32,CornerRadius=new CornerRadius(8),Background=C("#6545D9"),Child=T("  "+a.name[0],16,"White",true)};}
+ void Nav(string label,string glyph,int n,string target="Nav"){
+ var txt=T(label,14);txt.ClearValue(TextBlock.ForegroundProperty);txt.Margin=new Thickness(14,0,0,0);
+ var b=B(H(I(glyph,17),txt),()=>{if(n==5){Launcher();return;}if(n==6){ShowEngine();return;}page=n;selected=null;F<TextBox>("Search").Clear();Refresh();});
+ b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Height=40;b.Margin=new Thickness(0,2,0,2);b.Padding=new Thickness(15,0,0,0);nav.Add(b);Put(target,b);}
+ void Group(string s){var t=T(s,12,"#746C87");t.Margin=new Thickness(14,23,0,9);Put("Nav",t);}
+ void Cells(Grid g,params FrameworkElement[] v){int i=0;foreach(var x in v){g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(new[]{2.12,1,1,.91,1.22}[i],GridUnitType.Star)});Grid.SetColumn(x,i++);x.Margin=new Thickness(14,0,0,0);g.Children.Add(x);}}
+ string Size(Item a){return a.size>=1?a.size.ToString("0.0")+" GB":Math.Round(a.size*1000)+" MB";}
+ void Refresh(){
+ foreach(var b in nav){bool on=nav.IndexOf(b)==page;b.Tag=on?"Filled":null;b.Foreground=C(on?blue:"#443F5C");b.Background=C(on?"#C0FFFFFF":"Transparent");b.FontWeight=on?FontWeights.SemiBold:FontWeights.Normal;}
+ F<TextBlock>("Heading").Text=new[]{"应用库","正在运行","我的收藏","文件管理","空间分析"}[page];
+ var source=apps.Where(a=>(page!=1||a.live)&&(page!=2||a.fav)).ToList();
+ Tabs(source);
+ var q=source.Where(a=>(selected==null||a.cat==selected)&&Matches(a,F<TextBox>("Search").Text));
+ F<Button>("Sort").Content=H(I("\uE8CB",14),T(sort?"  名称排序":"  占用从大到小",13,gray));
+ var cols=F<Grid>("Cols");cols.Children.Clear();cols.ColumnDefinitions.Clear();Cells(cols,new[]{page==3?"应用文件夹":"应用名称","分类",page==4?"占比":"状态","占用空间","操作"}.Select(s=>T(s,12,gray)).ToArray());
+ var rows=F<StackPanel>("Rows");rows.Children.Clear();F<ScrollViewer>("Scroll").ScrollToTop();
+
+ foreach(var a in sort?q.OrderBy(x=>x.name):q.OrderByDescending(x=>x.size)){
+ var row=new Grid{Height=55,Background=Brushes.Transparent};row.MouseEnter+=(s,e)=>row.Background=C("#F8FAFF");row.MouseLeave+=(s,e)=>row.Background=Brushes.Transparent;
+ var name=T(a.name,15,ink,true);name.Margin=new Thickness(13,0,6,0);var title=H(page==3?(FrameworkElement)I("\uE8B7",25):Icon(a),name);
+ if(a.fav){var star=I("\uE735",12);star.Foreground=C("#F5AC30");title.Children.Add(star);}
+ var status=H(new Border{Background=C(a.live?"#22B483":"#BCC5D4"),Width=7,Height=7,CornerRadius=new CornerRadius(4),Margin=new Thickness(0,0,8,0)},T(a.live?"运行中":"已停止",13,a.live?"#108961":gray));
+ var run=B(page==3?"查看":a.live?"停止":"启动",()=>{if(page==3)Details(a);else{a.live=!a.live;Refresh();}});run.Tag="Filled";run.Foreground=C(a.live&&page!=3?"#546078":blue);run.Background=C(a.live&&page!=3?"#F1F4F8":"#F2EFFF");run.FontSize=13;run.Height=31;run.MinWidth=54;run.Padding=new Thickness(12,3,12,3);
+ var more=B(I("\uE712"),()=>Details(a));more.ToolTip=Tip("应用详情");more.Margin=new Thickness(10,0,0,0);more.Width=34;more.Height=31;more.Padding=new Thickness(0);
+ var category=T(Label(a.cat),13,gray);if(Label(a.cat).Length>5)category.ToolTip=Tip(Label(a.cat));Cells(row,title,category,page==4?(FrameworkElement)T((a.size/18.6).ToString("P1"),14,blue):status,T(Size(a)),H(run,more));
+ row.MouseLeftButtonDown+=(s,e)=>{if(e.ClickCount==2)Details(a);};
+ rows.Children.Add(new Border{Child=row,BorderThickness=new Thickness(0,0,0,1),BorderBrush=C("#EFF2F7")});}
+ if(!q.Any())rows.Children.Add(new TextBlock{Text="暂无匹配的应用",HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,45,0,0),Foreground=C(gray)});
+ }
+ void Close(){F<Grid>("Shade").Visibility=Visibility.Collapsed;F<StackPanel>("Modal").Children.Clear();Keyboard.ClearFocus();}
+ void Dialog(string title,string desc){
+ Close();F<Grid>("Shade").Visibility=Visibility.Visible;var head=new DockPanel();var x=B(I("\uE711",13),Close);DockPanel.SetDock(x,Dock.Right);head.Children.Add(x);head.Children.Add(T(title,20,ink,true));Put("Modal",head);var d=T(desc,14,gray);d.Margin=new Thickness(0,16,0,18);Put("Modal",d);}
+ void Details(Item a){Dialog(a.name,"示例应用   /   "+Label(a.cat)+"   /   "+Size(a)+"\n\n数据目录     D:\\AppBox\\Apps\\"+a.name+"\n运行状态     "+(a.live?"运行中":"已停止"));
+ if(a.tags.Length>0){var tags=T("#"+a.tags.Replace("，","   #"),13,blue);tags.Margin=new Thickness(0,0,0,15);tags.TextWrapping=TextWrapping.Wrap;Put("Modal",tags);}
+ Put("Modal",H(B("分类与标签",()=>EditItem(a)),B(a.fav?"取消收藏":"加入收藏",()=>{a.fav=!a.fav;Close();Refresh();}),B(a.live?"模拟停止":"模拟启动",()=>{a.live=!a.live;Close();Refresh();})));}
+ Window spot;TextBox query;bool testing;Action<string> snap;
+ void Launcher(){
+ if(spot!=null){spot.Activate();query.Focus();return;}
+ var host=new Grid();
+ var sheet=new Border{Padding=new Thickness(9),Margin=new Thickness(32),Background=C("#FCFAFAFE"),CornerRadius=new CornerRadius(21),BorderBrush=C("#FEFFFFFF"),BorderThickness=new Thickness(1),Effect=new System.Windows.Media.Effects.DropShadowEffect{BlurRadius=29,ShadowDepth=7,Opacity=.24,Color=Color.FromRgb(31,25,66)}};
+ host.Children.Add(sheet);
+ var stack=new StackPanel();sheet.Child=stack;
+ var bar=new DockPanel{Height=48,Margin=new Thickness(12,0,12,0)};
+ var glass=I("\uE721",23);glass.Foreground=C("#797988");glass.Margin=new Thickness(0,0,15,0);bar.Children.Add(glass);
+ var key=new Border{Background=C("#EDEDF3"),CornerRadius=new CornerRadius(6),VerticalAlignment=VerticalAlignment.Center,Padding=new Thickness(7,3,7,3),Child=T("esc",13,gray)};
+ DockPanel.SetDock(key,Dock.Right);bar.Children.Add(key);
+ var field=new Grid{Margin=new Thickness(0,0,10,0)};var hint=T("搜索应用…",21,"#9797A5");field.Children.Add(hint);
+ var input=query=new TextBox{FontSize=22,CaretBrush=C(blue),VerticalAlignment=VerticalAlignment.Center,Padding=new Thickness(0)};field.Children.Add(input);bar.Children.Add(field);stack.Children.Add(bar);
+ var list=new StackPanel();stack.Children.Add(list);
+ var area=SystemParameters.WorkArea;
+ var win=spot=new Window{Content=host,Owner=w,Width=Math.Min(694,area.Width),SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,AllowsTransparency=true,Background=Brushes.Transparent,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.Manual,FontFamily=w.FontFamily,Language=w.Language,UseLayoutRounding=true};
+ win.Resources=w.Resources;
+ var point=w.PointToScreen(new Point(0,0));var origin=PresentationSource.FromVisual(w).CompositionTarget.TransformFromDevice.Transform(point);win.Left=origin.X+(w.ActualWidth-win.Width)/2;win.Top=origin.Y+Math.Min(174,w.ActualHeight-465);
+ if(testing){win.Opacity=0;win.ShowActivated=false;}
+ int index=0;List<Item> choices=new List<Item>();
+ Action<Item> launch=a=>{a.live=true;win.Close();page=1;selected=null;F<TextBox>("Search").Clear();Refresh();};
+ Action render=()=>{
+ list.Children.Clear();var text=input.Text.Trim();hint.Visibility=input.Text.Length==0?Visibility.Visible:Visibility.Hidden;
+ choices=apps.Where(a=>Matches(a,text)).OrderByDescending(a=>a.name.StartsWith(text,StringComparison.OrdinalIgnoreCase)).Take(5).ToList();
+ if(text.Length==0){choices.Clear();return;}
+ list.Children.Add(new Border{Height=1,Margin=new Thickness(10,6,10,7),Background=C("#E2E2EA")});
+ int n=0;foreach(var a in choices){
+ bool active=n++==index;var line=new DockPanel{Height=43};
+ var tail=active?I("\uE751",16):T(Label(a.cat),12,gray);if(active)tail.Foreground=Brushes.White;DockPanel.SetDock(tail,Dock.Right);line.Children.Add(tail);
+ var icon=Icon(a);icon.Width=icon.Height=27;line.Children.Add(icon);var title=T(a.name,16,active?"White":ink,true);title.Margin=new Thickness(13,0,0,0);line.Children.Add(title);
+ var b=B(line,()=>launch(a));b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.Tag=active?"Filled":null;b.Background=active?C("#6545D9"):Brushes.Transparent;b.Padding=new Thickness(13,1,14,1);b.Focusable=false;list.Children.Add(b);}
+ if(choices.Count==0){var empty=T("没有找到匹配的应用",14,gray);empty.Margin=new Thickness(14,10,0,14);list.Children.Add(empty);}
+ };
+ input.TextChanged+=(s,e)=>{index=0;render();};
+ win.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){e.Handled=true;win.Close();return;}if(choices.Count==0)return;
+ if(e.Key==Key.Up||e.Key==Key.Down){index=(index+choices.Count+(e.Key==Key.Down?1:-1))%choices.Count;render();e.Handled=true;}
+ if(e.Key==Key.Enter){e.Handled=true;launch(choices[index]);}};
+ win.Closed+=(s,e)=>{spot=null;query=null;snap=null;};
+ if(!testing)win.Deactivated+=(s,e)=>win.Dispatcher.BeginInvoke(new Action(()=>{if(win.IsVisible&&!win.IsActive)win.Close();}));
+ snap=file=>{win.UpdateLayout();host.Measure(new Size(win.Width,double.PositiveInfinity));host.Arrange(new Rect(0,0,win.Width,host.DesiredSize.Height));host.UpdateLayout();Capture(host,file);};
+ win.Show();if(!testing){win.Activate();input.Focus();Keyboard.Focus(input);}
+ }
+ void Save(string file){w.UpdateLayout();Capture(F<Grid>("Frame"),file);} void Capture(FrameworkElement root,string file){var r=new RenderTargetBitmap((int)root.ActualWidth,(int)root.ActualHeight,96,96,PixelFormats.Pbgra32);r.Render(root);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(r));using(var st=File.Create(file))png.Save(st);}
+ void Start(bool preview){
+ var app=new Application();Theme(!preview&&SystemDark());w=(Window)XamlReader.Load(Assembly.GetExecutingAssembly().GetManifestResourceStream("App.xaml"));w.Language=System.Windows.Markup.XmlLanguage.GetLanguage("zh-CN");
+ A("Google Chrome",@"C:\Program Files\Google\Chrome\Application\chrome.exe",5.4,true,true);
+ A("T3 Code",Environment.ExpandEnvironmentVariables(@"%LOCALAPPDATA%\Programs\t3code\T3 Code (Beta).exe"),4.2,true,true);
+ A("PotPlayer",@"D:\PotPlayer\PotPlayerMini64.exe",3.3,false,false);
+ A("Snipaste",@"D:\Snipaste\Snipaste.exe",2.1,true,true);
+ A("Magpie",@"D:\magpie\magpie.exe",1.8,false,false);
+ A("qBittorrent",@"D:\qBittorrent\qbittorrent.exe",1.2,false,false);
+ A("7-Zip",@"D:\7-Zip\7zFM.exe",.39,false,false);
+ A("TrafficMonitor",@"D:\TrafficMonitor\TrafficMonitor.exe",.21,false,false);
+ Nav("应用库","\uECAA",0);Nav("正在运行","\uE768",1);Nav("我的收藏","\uE734",2);Group("管理");Nav("文件管理","\uE838",3);Nav("空间分析","\uE9D9",4);
+ testing=preview;LoadLibrary();Draw();Nav("快捷启动    Ctrl K","\uE721",5,"Bottom");Nav("引擎状态","\uE946",6,"Bottom");
+ Action maximize=()=>w.WindowState=w.WindowState==WindowState.Normal?WindowState.Maximized:WindowState.Normal;
+ Put("WinBtns",B(I("\uE921",11),()=>w.WindowState=WindowState.Minimized));Put("WinBtns",B(I("\uE922",11),maximize));Put("WinBtns",B(I("\uE8BB",11),()=>w.Close()));
+ MouseButtonEventHandler drag=(s,e)=>{if(e.ChangedButton!=MouseButton.Left)return;if(e.ClickCount==2)maximize();else w.DragMove();};
+ F<Grid>("Bar").MouseLeftButtonDown+=drag;F<StackPanel>("Brand").MouseLeftButtonDown+=drag;
+ F<Grid>("Shade").MouseLeftButtonDown+=(s,e)=>{if(e.OriginalSource==F<Grid>("Shade"))Close();};
+ F<Button>("Sort").Click+=(s,e)=>{sort=!sort;Refresh();};F<Button>("Add").Click+=(s,e)=>{
+ Dialog("添加应用","选择安装包类型，预览导入流程。不会读取或执行安装包。");
+ foreach(string kind in new[]{"EXE   ·   Windows 安装程序","MSI   ·   Windows Installer","ZIP    ·   便携应用压缩包"}){
+ var b=B(kind,()=>{Dialog("导入预览",kind+"\n\n安装位置     D:\\AppBox\\Apps\n运行环境     独立沙盒\n\n这是交互原型，暂未连接安装引擎。");Put("Modal",B("完成",Close));});b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Height=48;b.Background=C("#F4F7FC");b.Margin=new Thickness(0,3,0,3);Put("Modal",b);}};
+ F<TextBox>("Search").TextChanged+=(s,e)=>{F<TextBlock>("Hint").Visibility=F<TextBox>("Search").Text==""?Visibility.Visible:Visibility.Hidden;Refresh();};
+ w.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){if(F<Grid>("Shade").IsVisible)Close();else F<TextBox>("Search").Clear();}if(e.Key==Key.K&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;Launcher();}};
+ Refresh();
+ if(preview){w.Opacity=0;w.ShowInTaskbar=false;w.ShowActivated=false;w.ContentRendered+=(s,e)=>{Save("Home.png");Launcher();snap("Launcher.png");query.Text="p";snap("Matches.png");query.Text="";spot.Close();Launcher();query.Text="no match";spot.Close();Theme(true);Save("Dark.png");Launcher();snap("DarkLauncher.png");query.Text="p";snap("DarkMatches.png");spot.Close();Details(apps[0]);Save("DarkDetails.png");EditItem(apps[0]);Save("Tags.png");Manage();Save("Categories.png");Close();Theme(false);Save("LightCheck.png");w.Close();};}
+ if(!preview)Microsoft.Win32.SystemEvents.UserPreferenceChanged+=PreferenceChanged;
+ app.Run(w);
+ if(!preview)Microsoft.Win32.SystemEvents.UserPreferenceChanged-=PreferenceChanged;}
+ [STAThread]static void Main(string[] args){try{new Demo().Start(args.Contains("--preview"));}catch(Exception e){File.WriteAllText("error.txt",e.ToString());Environment.ExitCode=1;}}
+}
+
+
+
+
+
+
+
+
+

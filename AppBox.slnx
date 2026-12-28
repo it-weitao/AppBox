@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AppBox.Core/AppBox.Core.csproj" />
+    <Project Path="src/AppBox.Desktop/AppBox.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AppBox.Smoke/AppBox.Smoke.csproj" />
+  </Folder>
+</Solution>

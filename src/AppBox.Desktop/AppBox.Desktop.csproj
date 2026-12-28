@@ -1,0 +1,14 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup>
+  <OutputType>WinExe</OutputType>
+  <UseWPF>true</UseWPF>
+  <AssemblyName>AppBox</AssemblyName>
+  <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+  <EnableDefaultPageItems>false</EnableDefaultPageItems>
+  <Nullable>disable</Nullable>
+ </PropertyGroup>
+ <ItemGroup>
+  <EmbeddedResource Include="App.xaml" LogicalName="App.xaml"/>
+  <ProjectReference Include="../AppBox.Core/AppBox.Core.csproj"/>
+ </ItemGroup>
+</Project>
