@@ -52,7 +52,7 @@ partial class Demo {
  bool Matches(Item a,string text){
  string q=text.Trim();
  if(q.StartsWith("#"))return a.tags.Length>0&&a.tags.IndexOf(q.Substring(1),StringComparison.OrdinalIgnoreCase)>=0;
- return new[]{a.name,Label(a.cat),a.tags}.Any(v=>v.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0);
+ return new[]{a.name,Label(a.cat),a.tags}.Any(v=>AppBox.Core.QuickSearch.Key(v).Contains(q,StringComparison.OrdinalIgnoreCase));
  }
  ToolTip Tip(string text){
  return new ToolTip{Content=text,Style=(Style)w.FindResource("AppTip"),Placement=PlacementMode.Bottom,VerticalOffset=4};

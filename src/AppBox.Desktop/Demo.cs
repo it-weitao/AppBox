@@ -1,4 +1,5 @@
-﻿using System.Threading;
+﻿using AppBox.Core;
+using System.Threading;
 using System.Threading.Tasks;
 using System;
 using System.IO;
@@ -116,7 +117,7 @@ partial class Demo {
  };
  root.SizeChanged+=(s,e)=>layout();w.StateChanged+=(s,e)=>layout();layout();
  }
- class Item{public AppBox.Core.Package pkg;public long programBytes,dataBytes,cacheBytes;public string issue;public string name,cat,path,tags="";public bool manual;public double size;public bool live,fav;public ImageSource img;}
+ class Item{public Action execute;public int uses;public AppBox.Core.Package pkg;public long programBytes,dataBytes,cacheBytes;public string issue;public string name,cat,path,tags="";public bool manual;public double size;public bool live,fav;public ImageSource img;}
  [DllImport("shell32.dll",CharSet=CharSet.Unicode)]static extern uint ExtractIconEx(string f,int i,out IntPtr l,IntPtr s,uint n);
  [DllImport("user32.dll")]static extern bool DestroyIcon(IntPtr h);
  void A(string name,string file,double size,bool run,bool fav){
@@ -126,7 +127,7 @@ partial class Demo {
  FrameworkElement Icon(Item a){if(a.img!=null)return new Image{Source=a.img,Width=32,Height=32};return new Border{Width=32,Height=32,CornerRadius=new CornerRadius(8),Background=C("#6545D9"),Child=T("  "+a.name[0],16,"White",true)};}
  void Nav(string label,string glyph,int n,string target="Nav"){
  var txt=T(label,14);txt.ClearValue(TextBlock.ForegroundProperty);txt.Margin=new Thickness(14,0,0,0);
- var b=B(H(I(glyph,17),txt),()=>{if(n==5){Launcher();return;}if(n==6){ShowEngine();return;}page=n;selected=null;F<TextBox>("Search").Clear();Refresh();});
+ var b=B(H(I(glyph,17),txt),()=>{if(n==5){Launcher();return;}if(n==7){QuickSettings();return;}if(n==6){ShowEngine();return;}page=n;selected=null;F<TextBox>("Search").Clear();Refresh();});
  b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Height=40;b.Margin=new Thickness(0,2,0,2);b.Padding=new Thickness(15,0,0,0);nav.Add(b);Put(target,b);}
  void Group(string s){var t=T(s,12,"#746C87");t.Margin=new Thickness(14,23,0,9);Put("Nav",t);}
  void Cells(Grid g,params FrameworkElement[] v){int i=0;foreach(var x in v){g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(new[]{2.12,1,1,.91,1.22}[i],GridUnitType.Star)});Grid.SetColumn(x,i++);x.Margin=new Thickness(14,0,0,0);g.Children.Add(x);}}
@@ -191,33 +192,45 @@ partial class Demo {
  var glass=I("\uE721",23);glass.Foreground=C("#797988");glass.Margin=new Thickness(0,0,15,0);bar.Children.Add(glass);
  var key=new Border{Background=C("#EDEDF3"),CornerRadius=new CornerRadius(6),VerticalAlignment=VerticalAlignment.Center,Padding=new Thickness(7,3,7,3),Child=T("esc",13,gray)};
  DockPanel.SetDock(key,Dock.Right);bar.Children.Add(key);
- var field=new Grid{Margin=new Thickness(0,0,10,0)};var hint=T("搜索应用…",21,"#9797A5");field.Children.Add(hint);
+ var field=new Grid{Margin=new Thickness(0,0,10,0)};var hint=T("搜索应用、文件或计算…",21,"#9797A5");field.Children.Add(hint);
  var input=query=new TextBox{FontSize=22,CaretBrush=C(blue),VerticalAlignment=VerticalAlignment.Center,Padding=new Thickness(0)};field.Children.Add(input);bar.Children.Add(field);stack.Children.Add(bar);
  var list=new StackPanel();stack.Children.Add(list);
  var area=SystemParameters.WorkArea;
- var win=spot=new Window{Content=host,Owner=w,Width=Math.Min(694,area.Width),SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,AllowsTransparency=true,Background=Brushes.Transparent,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.Manual,FontFamily=w.FontFamily,Language=w.Language,UseLayoutRounding=true};
+ var win=spot=new Window{Content=host,Owner=w.IsVisible&&w.WindowState!=WindowState.Minimized?w:null,Width=Math.Min(694,area.Width),SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,AllowsTransparency=true,Background=Brushes.Transparent,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.Manual,FontFamily=w.FontFamily,Language=w.Language,UseLayoutRounding=true};
  win.Resources=w.Resources;
  var point=w.PointToScreen(new Point(0,0));var origin=PresentationSource.FromVisual(w).CompositionTarget.TransformFromDevice.Transform(point);win.Left=origin.X+(w.ActualWidth-win.Width)/2;win.Top=origin.Y+Math.Min(174,w.ActualHeight-465);
+ if(win.Owner==null){win.Left=area.Left+(area.Width-win.Width)/2;win.Top=area.Top+area.Height*.22;win.Topmost=true;}
  if(testing){win.Opacity=0;win.ShowActivated=false;}
  int index=0;List<Item> choices=new List<Item>();
- Action<Item> launch=a=>{win.Close();Toggle(a,true);};
+ string[] found=[];CancellationTokenSource pending=null;
+ Action<Item> launch=a=>{win.Close();try{if(a.execute!=null)a.execute();else {if(a.live||a.issue!=null)Reveal();Toggle(a,true);}}catch(Exception error){MessageBox.Show(error.Message,"AppBox");}};
  Action render=()=>{
  list.Children.Clear();var text=input.Text.Trim();hint.Visibility=input.Text.Length==0?Visibility.Visible:Visibility.Hidden;
- choices=apps.Where(a=>Matches(a,text)).OrderByDescending(a=>a.name.StartsWith(text,StringComparison.OrdinalIgnoreCase)).Take(5).ToList();
+ choices=Results(text,found);
  if(text.Length==0){choices.Clear();return;}
  list.Children.Add(new Border{Height=1,Margin=new Thickness(10,6,10,7),Background=C("#E2E2EA")});
  int n=0;foreach(var a in choices){
  bool active=n++==index;var line=new DockPanel{Height=43};
- var tail=active?I("\uE751",16):T(Label(a.cat),12,gray);if(active)tail.Foreground=Brushes.White;DockPanel.SetDock(tail,Dock.Right);line.Children.Add(tail);
+ var tail=active?I("\uE751",16):T(a.execute!=null?a.cat:Label(a.cat),12,gray);if(active)tail.Foreground=Brushes.White;DockPanel.SetDock(tail,Dock.Right);line.Children.Add(tail);
  var icon=Icon(a);icon.Width=icon.Height=27;line.Children.Add(icon);var title=T(a.name,16,active?"White":ink,true);title.Margin=new Thickness(13,0,0,0);line.Children.Add(title);
- var b=B(line,()=>launch(a));b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.Tag=active?"Filled":null;b.Background=active?C("#6545D9"):Brushes.Transparent;b.Padding=new Thickness(13,1,14,1);b.Focusable=false;list.Children.Add(b);}
- if(choices.Count==0){var empty=T("没有找到匹配的应用",14,gray);empty.Margin=new Thickness(14,10,0,14);list.Children.Add(empty);}
+ var b=B(line,()=>launch(a));if(a.path!=null)b.ToolTip=Tip(a.path);b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.Tag=active?"Filled":null;b.Background=active?C("#6545D9"):Brushes.Transparent;b.Padding=new Thickness(13,1,14,1);b.Focusable=false;list.Children.Add(b);}
+ if(choices.Count==0){var empty=T("没有匹配结果",14,gray);empty.Margin=new Thickness(14,10,0,14);list.Children.Add(empty);}
  };
- input.TextChanged+=(s,e)=>{index=0;render();};
+ input.TextChanged+=async(s,e)=>{
+ pending?.Cancel();pending?.Dispose();pending=null;found=[];index=0;render();
+ string text=input.Text.Trim();
+ if(testing||text.Length==0||text[0] is '/' or '!'||QuickSearch.Calculate(text)!=null)return;
+ text=text.TrimStart('?').Trim();if(text.Length==0)return;
+ pending=new CancellationTokenSource();var token=pending.Token;
+ try{await Task.Delay(200,token);
+ var paths=await Task.Run(()=>QuickSearch.LocalFiles(text,token).Take(6).ToArray(),token);
+ if(!token.IsCancellationRequested&&win.IsVisible){found=paths;render();}}
+ catch(Exception ex)when(ex is OperationCanceledException or IOException or UnauthorizedAccessException){}
+ };
  win.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){e.Handled=true;win.Close();return;}if(choices.Count==0)return;
  if(e.Key==Key.Up||e.Key==Key.Down){index=(index+choices.Count+(e.Key==Key.Down?1:-1))%choices.Count;render();e.Handled=true;}
  if(e.Key==Key.Enter){e.Handled=true;launch(choices[index]);}};
- win.Closed+=(s,e)=>{spot=null;query=null;snap=null;};
+ win.Closed+=(s,e)=>{pending?.Cancel();pending?.Dispose();spot=null;query=null;snap=null;};
  if(!testing)win.Deactivated+=(s,e)=>win.Dispatcher.BeginInvoke(new Action(()=>{if(win.IsVisible&&!win.IsActive)win.Close();}));
  snap=file=>{win.UpdateLayout();host.Measure(new Size(win.Width,double.PositiveInfinity));host.Arrange(new Rect(0,0,win.Width,host.DesiredSize.Height));host.UpdateLayout();Capture(host,file);};
  win.Show();if(!testing){win.Activate();input.Focus();Keyboard.Focus(input);}
@@ -237,7 +250,7 @@ partial class Demo {
  A("TrafficMonitor",@"D:\TrafficMonitor\TrafficMonitor.exe",.21,false,false);
  LoadLibrary();}else Connect();
  Nav("应用库","\uECAA",0);Nav("正在运行","\uE768",1);Nav("我的收藏","\uE734",2);Group("管理");Nav("文件管理","\uE838",3);Nav("空间分析","\uE9D9",4);
- Draw();Nav("快捷启动    Ctrl K","\uE721",5,"Bottom");Nav("引擎状态","\uE946",6,"Bottom");
+ Draw();Nav("快捷启动    Ctrl K","\uE721",5,"Bottom");Nav("引擎状态","\uE946",6,"Bottom");Nav("快捷设置","\uE713",7,"Bottom");
  Action maximize=()=>w.WindowState=w.WindowState==WindowState.Normal?WindowState.Maximized:WindowState.Normal;
  Put("WinBtns",B(I("\uE921",11),()=>w.WindowState=WindowState.Minimized));Put("WinBtns",B(I("\uE922",11),maximize));Put("WinBtns",B(I("\uE8BB",11),()=>w.Close()));
  MouseButtonEventHandler drag=(s,e)=>{if(e.ChangedButton!=MouseButton.Left)return;if(e.ClickCount==2)maximize();else w.DragMove();};

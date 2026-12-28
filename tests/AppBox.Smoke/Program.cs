@@ -12,6 +12,15 @@ if (args is ["--marker",var marker]) {
     return 0;
 }
 try {
+    if(args is ["--search"])
+    {
+        var key = QuickSearch.Key("文件管理");
+        if (!key.Contains("wjgl", StringComparison.OrdinalIgnoreCase) || !key.Contains("wenjian", StringComparison.OrdinalIgnoreCase)
+            || QuickSearch.Calculate("(1+2)*4") != "12" || QuickSearch.Calculate("1/0") != null || QuickSearch.Calculate("foo") != null)
+            throw new Exception(key);
+        Console.WriteLine("PASS pinyin and arithmetic");
+        return 0;
+    }
     if(args is ["--storage"])return await StorageAcceptance.Run();
     if(args is ["--stage2"])return await StageTwo.Run();
     if(args is ["--portable",var zip])return await Acceptance.Run(zip);

@@ -52,6 +52,7 @@ partial class Demo
             e.Handled = true;
         };
         w.Closing += (s, e) => { if (busy) e.Cancel = true; };
+        w.SourceInitialized += (_, _) => HookQuickActions();
         w.Activated += (s, e) => CheckStatus();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
         timer.Tick += (s, e) => { if (w.IsActive) CheckStatus(); };
@@ -70,6 +71,7 @@ partial class Demo
             p.Check();
             A(p.Name, p.Exe, 0, false, false);
             apps.Last().pkg = p;
+            if (int.TryParse(catalog.Get("uses." + p.Id), out int uses)) apps.Last().uses = uses;
             apps.Last().issue = p.State == "ready" ? "检查中" : "待清理";
         }
         LoadLibrary();
@@ -279,7 +281,7 @@ partial class Demo
         if (a.pkg.Native)
         {
             if (a.live) { Details(a); return; }
-            Work("正在启动 " + a.name, async () => { Imports.LaunchNative(a.pkg); await ReadStatus(a); });
+            Work("正在启动 " + a.name, async () => { Imports.LaunchNative(a.pkg); catalog.Set("uses." + a.pkg.Id, (++a.uses).ToString()); await ReadStatus(a); });
             return;
         }
         if (a.live && startOnly) { Details(a); return; }
@@ -289,7 +291,7 @@ partial class Demo
         Work((stop ? "正在停止 " : "正在启动 ") + a.name, async () =>
         {
             var engine = new Sandboxie();
-            if (stop) await engine.StopAsync(a.pkg); else await engine.LaunchAsync(a.pkg);
+            if (stop) await engine.StopAsync(a.pkg); else { await engine.LaunchAsync(a.pkg); catalog.Set("uses." + a.pkg.Id, (++a.uses).ToString()); }
             await ReadStatus(a);
         });
     }
