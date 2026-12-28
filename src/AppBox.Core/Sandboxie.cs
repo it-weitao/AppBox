@@ -9,7 +9,7 @@ public record EngineInfo(string Location, string Version, bool ServiceRunning, b
     public bool Ready => ServiceRunning && DriverRunning && CanQuery;
 }
 
-public sealed class Sandboxie
+public sealed partial class Sandboxie
 {
     private readonly string home;
     public Sandboxie()
@@ -102,5 +102,3 @@ public sealed class Sandboxie
         }
     }
 }
-
-

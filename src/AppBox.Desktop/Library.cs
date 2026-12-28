@@ -26,26 +26,26 @@ partial class Demo {
  void LoadLibrary(){
  categories=defaultNames.Select(s=>new Category{id=s,label=s}).ToList();
  foreach(var a in apps)a.cat=Guess(a);
- if(testing||!File.Exists(storage))return;
+ if(testing)return;
  try{
- var root=XElement.Load(storage);
+ var xml=catalog.Get("library");if(xml==null&&!File.Exists(storage))return;
+ var root=xml!=null?XElement.Parse(xml):XElement.Load(storage);
  var saved=root.Elements("group").Select(x=>new Category{id=(string)x.Attribute("id"),label=x.Value}).ToList();
  if(saved.Any(c=>String.IsNullOrWhiteSpace(c.id)||String.IsNullOrWhiteSpace(c.label))||saved.Select(c=>c.id).Distinct().Count()!=saved.Count)throw new InvalidDataException();
  categories=saved.Concat(categories.Where(c=>!saved.Any(u=>u.id==c.id))).ToList();
  foreach(var x in root.Elements("app")){
- var a=apps.FirstOrDefault(t=>t.name==(string)x.Attribute("name"));if(a==null)continue;
+ var a=apps.FirstOrDefault(t=>x.Attribute("id")!=null?t.pkg.Id==(string)x.Attribute("id"):t.name==(string)x.Attribute("name"));if(a==null)continue;
  string id=(string)x.Attribute("override");
  if(categories.Any(c=>c.id==id)){a.cat=id;a.manual=true;}
- a.tags=x.Value;
+ a.tags=x.Value;a.fav=(bool?)x.Attribute("fav")??false;
  }
  }catch(Exception){MessageBox.Show("无法读取分类设置，已加载默认分类。");}
  }
  bool Store(){
  try{
- Directory.CreateDirectory(Path.GetDirectoryName(storage));
- var root=new XElement("library",categories.Select(c=>new XElement("group",new XAttribute("id",c.id),c.label)),apps.Select(a=>new XElement("app",new XAttribute("name",a.name),new XAttribute("override",a.manual?a.cat:""),a.tags)));
- string tmp=storage+".tmp";root.Save(tmp);
- if(File.Exists(storage))File.Replace(tmp,storage,null);else File.Move(tmp,storage);
+
+ var root=new XElement("library",categories.Select(c=>new XElement("group",new XAttribute("id",c.id),c.label)),apps.Select(a=>new XElement("app",new XAttribute("id",a.pkg.Id),new XAttribute("fav",a.fav),new XAttribute("name",a.name),new XAttribute("override",a.manual?a.cat:""),a.tags)));
+ catalog.Set("library",root.ToString(SaveOptions.DisableFormatting));
  return true;
  }catch(Exception e){MessageBox.Show("分类设置保存失败\n"+e.Message);return false;}
  }
@@ -154,4 +154,3 @@ partial class Demo {
  save.Foreground=C(blue);var actions=H(B("取消",Close),save);actions.HorizontalAlignment=HorizontalAlignment.Right;actions.Margin=new Thickness(0,16,0,0);Put("Modal",actions);
  }
 }
-

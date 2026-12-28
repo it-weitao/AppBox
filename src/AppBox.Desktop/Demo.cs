@@ -1,4 +1,6 @@
-﻿using System;
+﻿using System.Threading;
+using System.Threading.Tasks;
+using System;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -113,13 +115,12 @@ partial class Demo {
  root.Clip=full?null:new RectangleGeometry(new Rect(0,0,root.ActualWidth,root.ActualHeight),16,16);
  };
  root.SizeChanged+=(s,e)=>layout();w.StateChanged+=(s,e)=>layout();layout();
- int j=0;foreach(string text in new[]{"应用  9.2 GB","数据  6.8 GB","缓存  2.6 GB"})Put("Legend",H(new Border{Width=7,Height=7,CornerRadius=new CornerRadius(4),Background=C(new[]{"#8A80D4","#81B6B9","#D4BDC1"}[j++]),Margin=new Thickness(0,0,6,0)},T(text+"      ",12,"#55566A")));
  }
- class Item{public string name,cat,path,tags="";public bool manual;public double size;public bool live,fav;public ImageSource img;}
+ class Item{public AppBox.Core.Package pkg;public long programBytes,dataBytes;public string issue;public string name,cat,path,tags="";public bool manual;public double size;public bool live,fav;public ImageSource img;}
  [DllImport("shell32.dll",CharSet=CharSet.Unicode)]static extern uint ExtractIconEx(string f,int i,out IntPtr l,IntPtr s,uint n);
  [DllImport("user32.dll")]static extern bool DestroyIcon(IntPtr h);
  void A(string name,string file,double size,bool run,bool fav){
- var a=new Item{name=name,path=file,size=size,live=run,fav=fav};apps.Add(a);IntPtr h;
+ var a=new Item{name=name,path=file,size=size,live=run,fav=fav};apps.Add(a);a.programBytes=(long)(size*1073741824);a.size=a.programBytes;IntPtr h;
  if(File.Exists(file)&&ExtractIconEx(file,0,out h,IntPtr.Zero,1)>0&&h!=IntPtr.Zero){a.img=Imaging.CreateBitmapSourceFromHIcon(h,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());DestroyIcon(h);}
  }
  FrameworkElement Icon(Item a){if(a.img!=null)return new Image{Source=a.img,Width=32,Height=32};return new Border{Width=32,Height=32,CornerRadius=new CornerRadius(8),Background=C("#6545D9"),Child=T("  "+a.name[0],16,"White",true)};}
@@ -129,8 +130,9 @@ partial class Demo {
  b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Height=40;b.Margin=new Thickness(0,2,0,2);b.Padding=new Thickness(15,0,0,0);nav.Add(b);Put(target,b);}
  void Group(string s){var t=T(s,12,"#746C87");t.Margin=new Thickness(14,23,0,9);Put("Nav",t);}
  void Cells(Grid g,params FrameworkElement[] v){int i=0;foreach(var x in v){g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(new[]{2.12,1,1,.91,1.22}[i],GridUnitType.Star)});Grid.SetColumn(x,i++);x.Margin=new Thickness(14,0,0,0);g.Children.Add(x);}}
- string Size(Item a){return a.size>=1?a.size.ToString("0.0")+" GB":Math.Round(a.size*1000)+" MB";}
+ string Size(Item a)=>Human(a.size);
  void Refresh(){
+ Summary();
  foreach(var b in nav){bool on=nav.IndexOf(b)==page;b.Tag=on?"Filled":null;b.Foreground=C(on?blue:"#443F5C");b.Background=C(on?"#C0FFFFFF":"Transparent");b.FontWeight=on?FontWeights.SemiBold:FontWeights.Normal;}
  F<TextBlock>("Heading").Text=new[]{"应用库","正在运行","我的收藏","文件管理","空间分析"}[page];
  var source=apps.Where(a=>(page!=1||a.live)&&(page!=2||a.fav)).ToList();
@@ -143,21 +145,32 @@ partial class Demo {
  foreach(var a in sort?q.OrderBy(x=>x.name):q.OrderByDescending(x=>x.size)){
  var row=new Grid{Height=55,Background=Brushes.Transparent};row.MouseEnter+=(s,e)=>row.Background=C("#F8FAFF");row.MouseLeave+=(s,e)=>row.Background=Brushes.Transparent;
  var name=T(a.name,15,ink,true);name.Margin=new Thickness(13,0,6,0);var title=H(page==3?(FrameworkElement)I("\uE8B7",25):Icon(a),name);
- if(a.fav){var star=I("\uE735",12);star.Foreground=C("#F5AC30");title.Children.Add(star);}
+ name.MaxWidth=145;name.ToolTip=Tip(a.name);if(a.fav){var star=I("\uE735",12);star.Foreground=C("#F5AC30");title.Children.Add(star);}
  var status=H(new Border{Background=C(a.live?"#22B483":"#BCC5D4"),Width=7,Height=7,CornerRadius=new CornerRadius(4),Margin=new Thickness(0,0,8,0)},T(a.live?"运行中":"已停止",13,a.live?"#108961":gray));
- var run=B(page==3?"查看":a.live?"停止":"启动",()=>{if(page==3)Details(a);else{a.live=!a.live;Refresh();}});run.Tag="Filled";run.Foreground=C(a.live&&page!=3?"#546078":blue);run.Background=C(a.live&&page!=3?"#F1F4F8":"#F2EFFF");run.FontSize=13;run.Height=31;run.MinWidth=54;run.Padding=new Thickness(12,3,12,3);
- var more=B(I("\uE712"),()=>Details(a));more.ToolTip=Tip("应用详情");more.Margin=new Thickness(10,0,0,0);more.Width=34;more.Height=31;more.Padding=new Thickness(0);
- var category=T(Label(a.cat),13,gray);if(Label(a.cat).Length>5)category.ToolTip=Tip(Label(a.cat));Cells(row,title,category,page==4?(FrameworkElement)T((a.size/18.6).ToString("P1"),14,blue):status,T(Size(a)),H(run,more));
+ if(a.issue!=null)status=H(T(a.issue,13,gray));
+ bool inspect=page==3||a.issue!=null;
+ var run=B(inspect?"查看":a.live?"停止":"启动",()=>{if(inspect)Details(a);else Toggle(a);});run.Tag="Filled";run.Foreground=C(a.live&&page!=3?"#546078":blue);run.Background=C(a.live&&page!=3?"#F1F4F8":"#F2EFFF");run.FontSize=13;run.Height=31;run.MinWidth=54;run.Padding=new Thickness(12,3,12,3);
+ var more=B(I("\uE712"),()=>Details(a));System.Windows.Automation.AutomationProperties.SetName(more,"应用详情 "+a.name);more.ToolTip=Tip("应用详情");more.Margin=new Thickness(10,0,0,0);more.Width=34;more.Height=31;more.Padding=new Thickness(0);
+ var category=T(Label(a.cat),13,gray);if(Label(a.cat).Length>5)category.ToolTip=Tip(Label(a.cat));Cells(row,title,category,page==4?(FrameworkElement)T((a.size/Math.Max(1,apps.Sum(x=>x.size))).ToString("P1"),14,blue):status,T(Size(a)),H(run,more));
  row.MouseLeftButtonDown+=(s,e)=>{if(e.ClickCount==2)Details(a);};
  rows.Children.Add(new Border{Child=row,BorderThickness=new Thickness(0,0,0,1),BorderBrush=C("#EFF2F7")});}
- if(!q.Any())rows.Children.Add(new TextBlock{Text="暂无匹配的应用",HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,45,0,0),Foreground=C(gray)});
+ if(apps.Count==0&&page==0)EmptyLibrary();else if(!q.Any())rows.Children.Add(new TextBlock{Text="暂无匹配的应用",HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,45,0,0),Foreground=C(gray)});
  }
  void Close(){F<Grid>("Shade").Visibility=Visibility.Collapsed;F<StackPanel>("Modal").Children.Clear();Keyboard.ClearFocus();}
  void Dialog(string title,string desc){
  Close();F<Grid>("Shade").Visibility=Visibility.Visible;var head=new DockPanel();var x=B(I("\uE711",13),Close);DockPanel.SetDock(x,Dock.Right);head.Children.Add(x);head.Children.Add(T(title,20,ink,true));Put("Modal",head);var d=T(desc,14,gray);d.Margin=new Thickness(0,16,0,18);Put("Modal",d);}
- void Details(Item a){Dialog(a.name,"示例应用   /   "+Label(a.cat)+"   /   "+Size(a)+"\n\n数据目录     D:\\AppBox\\Apps\\"+a.name+"\n运行状态     "+(a.live?"运行中":"已停止"));
+ void Details(Item a){
+ var p=a.pkg;
+ Dialog(a.name,Label(a.cat)+"   ·   "+(p?.Version??"")+"   ·   "+Size(a)+"\n\n程序   "+Human(a.programBytes)+"     沙盒数据   "+Human(a.dataBytes)+"\n\n"+(p?.DirectoryPath??a.path));
+ ((TextBlock)F<StackPanel>("Modal").Children[1]).TextWrapping=TextWrapping.Wrap;
  if(a.tags.Length>0){var tags=T("#"+a.tags.Replace("，","   #"),13,blue);tags.Margin=new Thickness(0,0,0,15);tags.TextWrapping=TextWrapping.Wrap;Put("Modal",tags);}
- Put("Modal",H(B("分类与标签",()=>EditItem(a)),B(a.fav?"取消收藏":"加入收藏",()=>{a.fav=!a.fav;Close();Refresh();}),B(a.live?"模拟停止":"模拟启动",()=>{a.live=!a.live;Close();Refresh();})));}
+ var actions=H(B("分类与标签",()=>EditItem(a)),B(a.fav?"取消收藏":"加入收藏",()=>{a.fav=!a.fav;if(!Store())a.fav=!a.fav;Close();Refresh();}));
+ if(p!=null){
+ var entry=T("入口   "+p.Entry,13,gray);entry.ToolTip=Tip(p.Exe);entry.Margin=new Thickness(0,0,0,14);Put("Modal",entry);
+ if(Directory.Exists(p.DirectoryPath))actions.Children.Add(B("打开目录",()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe"){ArgumentList={p.DirectoryPath}})));
+ if(p.State=="ready")actions.Children.Add(B(a.live?"停止":"启动",()=>Toggle(a)));
+ var delete=B(p.State=="ready"?"卸载":"重试清理",()=>Remove(a));delete.Foreground=C("#E85D65");actions.Children.Add(delete);}
+ Put("Modal",actions);}
  Window spot;TextBox query;bool testing;Action<string> snap;
  void Launcher(){
  if(spot!=null){spot.Activate();query.Focus();return;}
@@ -178,7 +191,7 @@ partial class Demo {
  var point=w.PointToScreen(new Point(0,0));var origin=PresentationSource.FromVisual(w).CompositionTarget.TransformFromDevice.Transform(point);win.Left=origin.X+(w.ActualWidth-win.Width)/2;win.Top=origin.Y+Math.Min(174,w.ActualHeight-465);
  if(testing){win.Opacity=0;win.ShowActivated=false;}
  int index=0;List<Item> choices=new List<Item>();
- Action<Item> launch=a=>{a.live=true;win.Close();page=1;selected=null;F<TextBox>("Search").Clear();Refresh();};
+ Action<Item> launch=a=>{win.Close();Toggle(a,true);};
  Action render=()=>{
  list.Children.Clear();var text=input.Text.Trim();hint.Visibility=input.Text.Length==0?Visibility.Visible:Visibility.Hidden;
  choices=apps.Where(a=>Matches(a,text)).OrderByDescending(a=>a.name.StartsWith(text,StringComparison.OrdinalIgnoreCase)).Take(5).ToList();
@@ -203,6 +216,8 @@ partial class Demo {
  void Save(string file){w.UpdateLayout();Capture(F<Grid>("Frame"),file);} void Capture(FrameworkElement root,string file){var r=new RenderTargetBitmap((int)root.ActualWidth,(int)root.ActualHeight,96,96,PixelFormats.Pbgra32);r.Render(root);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(r));using(var st=File.Create(file))png.Save(st);}
  void Start(bool preview){
  var app=new Application();Theme(!preview&&SystemDark());w=(Window)XamlReader.Load(Assembly.GetExecutingAssembly().GetManifestResourceStream("App.xaml"));w.Language=System.Windows.Markup.XmlLanguage.GetLanguage("zh-CN");
+ testing=preview;
+ if(preview){
  A("Google Chrome",@"C:\Program Files\Google\Chrome\Application\chrome.exe",5.4,true,true);
  A("T3 Code",Environment.ExpandEnvironmentVariables(@"%LOCALAPPDATA%\Programs\t3code\T3 Code (Beta).exe"),4.2,true,true);
  A("PotPlayer",@"D:\PotPlayer\PotPlayerMini64.exe",3.3,false,false);
@@ -211,32 +226,21 @@ partial class Demo {
  A("qBittorrent",@"D:\qBittorrent\qbittorrent.exe",1.2,false,false);
  A("7-Zip",@"D:\7-Zip\7zFM.exe",.39,false,false);
  A("TrafficMonitor",@"D:\TrafficMonitor\TrafficMonitor.exe",.21,false,false);
+ LoadLibrary();}else Connect();
  Nav("应用库","\uECAA",0);Nav("正在运行","\uE768",1);Nav("我的收藏","\uE734",2);Group("管理");Nav("文件管理","\uE838",3);Nav("空间分析","\uE9D9",4);
- testing=preview;LoadLibrary();Draw();Nav("快捷启动    Ctrl K","\uE721",5,"Bottom");Nav("引擎状态","\uE946",6,"Bottom");
+ Draw();Nav("快捷启动    Ctrl K","\uE721",5,"Bottom");Nav("引擎状态","\uE946",6,"Bottom");
  Action maximize=()=>w.WindowState=w.WindowState==WindowState.Normal?WindowState.Maximized:WindowState.Normal;
  Put("WinBtns",B(I("\uE921",11),()=>w.WindowState=WindowState.Minimized));Put("WinBtns",B(I("\uE922",11),maximize));Put("WinBtns",B(I("\uE8BB",11),()=>w.Close()));
  MouseButtonEventHandler drag=(s,e)=>{if(e.ChangedButton!=MouseButton.Left)return;if(e.ClickCount==2)maximize();else w.DragMove();};
  F<Grid>("Bar").MouseLeftButtonDown+=drag;F<StackPanel>("Brand").MouseLeftButtonDown+=drag;
- F<Grid>("Shade").MouseLeftButtonDown+=(s,e)=>{if(e.OriginalSource==F<Grid>("Shade"))Close();};
- F<Button>("Sort").Click+=(s,e)=>{sort=!sort;Refresh();};F<Button>("Add").Click+=(s,e)=>{
- Dialog("添加应用","选择安装包类型，预览导入流程。不会读取或执行安装包。");
- foreach(string kind in new[]{"EXE   ·   Windows 安装程序","MSI   ·   Windows Installer","ZIP    ·   便携应用压缩包"}){
- var b=B(kind,()=>{Dialog("导入预览",kind+"\n\n安装位置     D:\\AppBox\\Apps\n运行环境     独立沙盒\n\n这是交互原型，暂未连接安装引擎。");Put("Modal",B("完成",Close));});b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Height=48;b.Background=C("#F4F7FC");b.Margin=new Thickness(0,3,0,3);Put("Modal",b);}};
+ F<Grid>("Shade").MouseLeftButtonDown+=(s,e)=>{if(!busy&&e.OriginalSource==F<Grid>("Shade"))Close();};
+ F<Button>("Sort").Click+=(s,e)=>{sort=!sort;Refresh();};F<Button>("Add").Click+=(s,e)=>PickZip();
  F<TextBox>("Search").TextChanged+=(s,e)=>{F<TextBlock>("Hint").Visibility=F<TextBox>("Search").Text==""?Visibility.Visible:Visibility.Hidden;Refresh();};
- w.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){if(F<Grid>("Shade").IsVisible)Close();else F<TextBox>("Search").Clear();}if(e.Key==Key.K&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;Launcher();}};
+ w.PreviewKeyDown+=(s,e)=>{if(busy){e.Handled=true;return;}if(e.Key==Key.Escape){if(F<Grid>("Shade").IsVisible)Close();else F<TextBox>("Search").Clear();}if(!F<Grid>("Shade").IsVisible&&e.Key==Key.K&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;Launcher();}};
  Refresh();
  if(preview){w.Opacity=0;w.ShowInTaskbar=false;w.ShowActivated=false;w.ContentRendered+=(s,e)=>{Save("Home.png");Launcher();snap("Launcher.png");query.Text="p";snap("Matches.png");query.Text="";spot.Close();Launcher();query.Text="no match";spot.Close();Theme(true);Save("Dark.png");Launcher();snap("DarkLauncher.png");query.Text="p";snap("DarkMatches.png");spot.Close();Details(apps[0]);Save("DarkDetails.png");EditItem(apps[0]);Save("Tags.png");Manage();Save("Categories.png");Close();Theme(false);Save("LightCheck.png");w.Close();};}
  if(!preview)Microsoft.Win32.SystemEvents.UserPreferenceChanged+=PreferenceChanged;
  app.Run(w);
  if(!preview)Microsoft.Win32.SystemEvents.UserPreferenceChanged-=PreferenceChanged;}
- [STAThread]static void Main(string[] args){try{new Demo().Start(args.Contains("--preview"));}catch(Exception e){File.WriteAllText("error.txt",e.ToString());Environment.ExitCode=1;}}
+ [STAThread]static void Main(string[] args){try{using var instance=new Mutex(true,@"Local\AppBoxDesktopStage1",out var first);if(first||args.Contains("--preview"))new Demo().Start(args.Contains("--preview"));else MessageBox.Show("AppBox 已在运行。");}catch(Exception e){if(args.Contains("--preview"))File.WriteAllText("error.txt",e.ToString());else MessageBox.Show(e.Message,"AppBox");Environment.ExitCode=1;}}
 }
-
-
-
-
-
-
-
-
-

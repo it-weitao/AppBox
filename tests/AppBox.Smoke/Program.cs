@@ -12,6 +12,7 @@ if (args is ["--marker",var marker]) {
     return 0;
 }
 try {
+    if(args is ["--portable",var zip])return await Acceptance.Run(zip);
     var engine=new Sandboxie();
     var info=await engine.InspectAsync();
     Console.WriteLine(info);
