@@ -123,13 +123,17 @@ public static class Imports
 
     public static bool Running(Package p)
     {
-        foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(p.Exe)))
-        using (process)
+        var processes = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(p.Exe));
+        try
         {
-            try { if (string.Equals(process.MainModule?.FileName, p.Exe, StringComparison.OrdinalIgnoreCase)) return true; }
-            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+            foreach (var process in processes)
+            {
+                try { if (string.Equals(process.MainModule?.FileName, p.Exe, StringComparison.OrdinalIgnoreCase)) return true; }
+                catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+            }
+            return false;
         }
-        return false;
+        finally { foreach (var process in processes) process.Dispose(); }
     }
 
     public static void LaunchNative(Package p)

@@ -9,6 +9,16 @@ partial class Demo
     {
         Dialog("备份与恢复", "请先停止托管应用。备份包含程序和沙盒内的个人文件，请妥善保存。\n原生应用仅备份登记信息。");
         ((TextBlock)F<StackPanel>("Modal").Children[1]).TextWrapping = TextWrapping.Wrap;
+        if (catalog.NeedsRecovery)
+        {
+            Put("Modal", B("检查并修复中断的迁移或恢复", () => Work("核对存储位置", async () =>
+            {
+                await catalog.RepairAsync();
+                Reload();
+                MessageBox.Show(w, "已完成核对。额外副本已保留，请检查存储目录。", "恢复");
+            })));
+            return;
+        }
         Put("Modal", H(B("备份全部应用", () => SaveBackup(null)), B("从备份恢复", () => RestoreBackup(null))));
         Section("重装系统后");
         Put("Modal", B("扫描原存储根目录，重建应用库", () =>

@@ -4,3 +4,4 @@
 *.user
 error.txt
 *.png
+/artifacts/

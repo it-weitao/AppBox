@@ -32,8 +32,8 @@ partial class Demo
     {
         var p = a.pkg;
         Dialog(a.name, $"程序   {Human(a.programBytes)}      数据   {Human(a.dataBytes)}      缓存   {Human(a.cacheBytes)}");
-        Put("Modal", H(B("程序文件", () => OpenFolder(Path.GetDirectoryName(p.Exe))),
-            B("沙盒数据", () => OpenFolder(p.Box)), B("下载目录", () => OpenFolder(Storage.Downloads(p)))));
+        Put("Modal", H(B("程序文件", () => Browse(a, p.Installed ? Path.GetDirectoryName(p.Exe) : p.ProgramPath)),
+            B("沙盒数据", () => Browse(a, p.Box)), B("下载目录", () => Browse(a, Storage.Downloads(p)))));
         if (a.live) { Section("请先停止应用，再清理、传输或迁移文件。"); return; }
         Section("文件共享 · 复制文件，不覆盖同名文件");
         var saved = catalog.Get("downloads." + p.Id);
@@ -54,7 +54,7 @@ partial class Demo
         })));
         if (saved != null)
         {
-            var path = T(saved, 12, gray); path.MaxWidth = 250; path.ToolTip = Tip(saved);
+            var path = T(saved, 12, gray); path.MaxWidth = 230; path.ToolTip = Tip(saved);
             Put("Modal", H(path, B("同步下载", () => SyncDownloads(p, saved)),
                 B("取消映射", () => { catalog.Set("downloads." + p.Id, ""); FilesPanel(a); })));
         }
@@ -87,4 +87,76 @@ partial class Demo
         int count = await catalog.ExportDownloadsAsync(p, dir);
         MessageBox.Show(w, $"已导出 {count} 个新文件，同名和未完成的文件已跳过。", "同步下载");
     });
+
+    void Browse(Item a, string root, string directory = null, int skip = 0)
+    {
+        directory ??= root;
+        try
+        {
+            var current = new DirectoryInfo(directory);
+            if (!current.Exists) { Dialog("目录尚未生成", "应用写入文件后即可浏览。"); Put("Modal", B("返回", () => FilesPanel(a))); return; }
+            for (var d = current; d != null; d = d.Parent)
+                if (d.Attributes.HasFlag(FileAttributes.ReparsePoint)) throw new IOException("不支持浏览链接目录。");
+            Dialog("文件浏览", directory);
+            var desc = (TextBlock)F<StackPanel>("Modal").Children[1];
+            desc.ToolTip = Tip(directory);
+            var pageItems = current.EnumerateFileSystemInfos().Where(f => !f.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                .Skip(skip).Take(51).ToArray();
+            var controls = H(B("返回", () =>
+            {
+                if (directory == root) FilesPanel(a);
+                else Browse(a, root, current.Parent.FullName);
+            }), B("在资源管理器中打开", () => OpenFolder(directory)));
+            if (skip > 0) controls.Children.Add(B("上一页", () => Browse(a, root, directory, skip - 50)));
+            if (pageItems.Length > 50) controls.Children.Add(B("下一页", () => Browse(a, root, directory, skip + 50)));
+            Put("Modal", controls);
+            var list = new StackPanel();
+            if (pageItems.Length == 0) list.Children.Add(T("此目录为空", 13, gray));
+            foreach (var f in pageItems.Take(50).OrderByDescending(x => x is DirectoryInfo).ThenBy(x => x.Name))
+            {
+                var row = new DockPanel { Height = 34 };
+                var icon = I(f is DirectoryInfo ? "\uE8B7" : "\uE8A5", 15);
+                icon.Foreground = C(blue); icon.Margin = new Thickness(8, 0, 9, 0);
+                row.Children.Add(icon);
+                if (f is FileInfo file)
+                {
+                    if (!a.live && StoragePathInBox(f.FullName, a.pkg.Box))
+                    {
+                        var export = B("导出", () =>
+                        {
+                            if (Folder("选择导出目录") is string dir)
+                                Work("导出文件", () => catalog.TransferAsync(a.pkg, file.FullName, dir, false));
+                        });
+                        DockPanel.SetDock(export, Dock.Right);
+                        row.Children.Add(export);
+                    }
+                    var size = T(Human(file.Length), 12, gray); DockPanel.SetDock(size, Dock.Right); row.Children.Add(size);
+                    var name = T(file.Name, 13); name.ToolTip = Tip(file.Name); row.Children.Add(name);
+                }
+                else
+                {
+                    var child = B(T(f.Name, 13), () => Browse(a, root, f.FullName));
+                    child.HorizontalContentAlignment = HorizontalAlignment.Left;
+                    child.Padding = new Thickness(0);
+                    row.Children.Add(child);
+                }
+                list.Children.Add(row);
+            }
+            Put("Modal", new ScrollViewer { Content = list, MaxHeight = 300, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        }
+        catch (Exception ex) { Dialog("无法读取目录", ex.Message); }
+    }
+    static bool StoragePathInBox(string path, string box) => path.StartsWith(box + "\\", StringComparison.OrdinalIgnoreCase);
+
+    void CleanStopped()
+    {
+        var targets = apps.Where(a => a.pkg is { Native: false, State: "ready" } && !a.live && a.issue == null && a.cacheBytes > 0).ToArray();
+        if (targets.Length == 0) { Dialog("暂无可清缓存", "只清理已停止应用中匹配浏览器缓存规则的文件。"); return; }
+        Work("正在清理缓存", async () =>
+        {
+            long total = 0;
+            foreach (var a in targets) total += await catalog.CleanCacheAsync(a.pkg);
+            MessageBox.Show(w, $"已清理 {targets.Length} 个应用，共 {Human(total)}。", "空间分析");
+        });
+    }
 }

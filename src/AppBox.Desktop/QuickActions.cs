@@ -31,7 +31,7 @@ partial class Demo
     }
     IntPtr Receive(IntPtr hwnd, int msg, IntPtr arg, IntPtr data, ref bool handled)
     {
-        if (msg == 0x312 && arg.ToInt32() == KeyId && !busy)
+        if (global && msg == 0x312 && arg == KeyId && !busy)
         {
             handled = true;
             w.Dispatcher.BeginInvoke(() => { if (!busy) Launcher(); });
@@ -59,14 +59,16 @@ partial class Demo
     {
         Dialog("快捷启动", "窗口内按 Ctrl + K。输入算式可复制结果，输入 / 可查看系统操作。\n输入 ! 可检索剪贴板历史，输入 ? 可只搜索本地文件。");
         Section("全局热键");
-        Put("Modal", B(global ? "关闭 Ctrl + Alt + 空格" : "启用 Ctrl + Alt + 空格", () =>
+        var keyButton = B(global ? "关闭 Ctrl + Alt + 空格" : "启用 Ctrl + Alt + 空格", () =>
         {
             if (global) UnregisterHotKey(handle, KeyId);
             else if (!RegisterHotKey(handle, KeyId, 0x4003, 32)) { Dialog("无法注册", "快捷键可能已被其他程序占用。"); return; }
             global = !global;
             catalog.Set("hotkey", global ? "1" : "0");
             QuickSettings();
-        }));
+        });
+        keyButton.HorizontalAlignment = HorizontalAlignment.Left;
+        Put("Modal", keyButton);
         Section("剪贴板 · 仅在内存保留最近 20 条短文本，退出即清空");
         Put("Modal", H(B(listening ? "停用并清空" : "启用历史", () =>
         {

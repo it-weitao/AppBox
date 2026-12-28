@@ -105,7 +105,12 @@ partial class Demo {
    var body=(TextBlock)F<StackPanel>("Modal").Children[1];
    body.TextWrapping=TextWrapping.Wrap;
    var vm=await AppBox.Desktop.EngineStatusViewModel.ReadAsync();
+   if(!body.IsVisible)return;
    body.Text=vm.Title+"\n\n"+vm.Description;
+   if(vm.Title!="引擎可用"){
+    Put("Modal",T("安装官方 Sandboxie Plus 后，按提示完成驱动安装并重新检查。",13,gray));
+    Put("Modal",H(B("官方下载",()=>Shell("https://sandboxie-plus.com/downloads/")),B("重新检查",ShowEngine)));
+   }
  }
  void Draw(){
  var root=F<Grid>("Root");var shadow=F<Border>("Shadow");
@@ -117,7 +122,7 @@ partial class Demo {
  };
  root.SizeChanged+=(s,e)=>layout();w.StateChanged+=(s,e)=>layout();layout();
  }
- class Item{public Action execute;public int uses;public AppBox.Core.Package pkg;public long programBytes,dataBytes,cacheBytes;public string issue;public string name,cat,path,tags="";public bool manual;public double size;public bool live,fav;public ImageSource img;}
+ class Item{public DateTime measured;public Action execute;public int uses;public AppBox.Core.Package pkg;public long programBytes,dataBytes,cacheBytes;public string issue;public string name,cat,path,tags="";public bool manual;public double size;public bool live,fav;public ImageSource img;}
  [DllImport("shell32.dll",CharSet=CharSet.Unicode)]static extern uint ExtractIconEx(string f,int i,out IntPtr l,IntPtr s,uint n);
  [DllImport("user32.dll")]static extern bool DestroyIcon(IntPtr h);
  void A(string name,string file,double size,bool run,bool fav){
@@ -127,7 +132,7 @@ partial class Demo {
  FrameworkElement Icon(Item a){if(a.img!=null)return new Image{Source=a.img,Width=32,Height=32};return new Border{Width=32,Height=32,CornerRadius=new CornerRadius(8),Background=C("#6545D9"),Child=T("  "+a.name[0],16,"White",true)};}
  void Nav(string label,string glyph,int n,string target="Nav"){
  var txt=T(label,14);txt.ClearValue(TextBlock.ForegroundProperty);txt.Margin=new Thickness(14,0,0,0);
- var b=B(H(I(glyph,17),txt),()=>{if(n==5){Launcher();return;}if(n==7){QuickSettings();return;}if(n==8){BackupCenter();return;}if(n==6){ShowEngine();return;}page=n;selected=null;F<TextBox>("Search").Clear();Refresh();});
+ var b=B(H(I(glyph,17),txt),()=>{if(n==5){Launcher();return;}if(n==7){WindowsSettings();return;}if(n==8){BackupCenter();return;}if(n==6){ShowEngine();return;}page=n;selected=null;F<TextBox>("Search").Clear();Refresh();});
  b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Height=40;b.Margin=new Thickness(0,2,0,2);b.Padding=new Thickness(15,0,0,0);nav.Add(b);Put(target,b);}
  void Group(string s){var t=T(s,12,"#746C87");t.Margin=new Thickness(14,23,0,9);Put("Nav",t);}
  void Cells(Grid g,params FrameworkElement[] v){int i=0;foreach(var x in v){g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(new[]{2.12,1,1,.91,1.22}[i],GridUnitType.Star)});Grid.SetColumn(x,i++);x.Margin=new Thickness(14,0,0,0);g.Children.Add(x);}}
@@ -250,7 +255,7 @@ partial class Demo {
  A("TrafficMonitor",@"D:\TrafficMonitor\TrafficMonitor.exe",.21,false,false);
  LoadLibrary();}else Connect();
  Nav("应用库","\uECAA",0);Nav("正在运行","\uE768",1);Nav("我的收藏","\uE734",2);Group("管理");Nav("文件管理","\uE838",3);Nav("空间分析","\uE9D9",4);
- Nav("备份与恢复","\uE898",8);Draw();Nav("快捷启动    Ctrl K","\uE721",5,"Bottom");Nav("引擎状态","\uE946",6,"Bottom");Nav("快捷设置","\uE713",7,"Bottom");
+ Nav("备份与恢复","\uE898",8);Draw();Nav("快捷启动    Ctrl K","\uE721",5,"Bottom");Nav("引擎状态","\uE946",6,"Bottom");Nav("设置","\uE713",7,"Bottom");
  Action maximize=()=>w.WindowState=w.WindowState==WindowState.Normal?WindowState.Maximized:WindowState.Normal;
  Put("WinBtns",B(I("\uE921",11),()=>w.WindowState=WindowState.Minimized));Put("WinBtns",B(I("\uE922",11),maximize));Put("WinBtns",B(I("\uE8BB",11),()=>w.Close()));
  MouseButtonEventHandler drag=(s,e)=>{if(e.ChangedButton!=MouseButton.Left)return;if(e.ClickCount==2)maximize();else w.DragMove();};
@@ -260,9 +265,9 @@ partial class Demo {
  F<TextBox>("Search").TextChanged+=(s,e)=>{F<TextBlock>("Hint").Visibility=F<TextBox>("Search").Text==""?Visibility.Visible:Visibility.Hidden;Refresh();};
  w.PreviewKeyDown+=(s,e)=>{if(busy){e.Handled=true;return;}if(e.Key==Key.Escape){if(F<Grid>("Shade").IsVisible)Close();else F<TextBox>("Search").Clear();}if(!F<Grid>("Shade").IsVisible&&e.Key==Key.K&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;Launcher();}};
  Refresh();
- if(preview){w.Opacity=0;w.ShowInTaskbar=false;w.ShowActivated=false;w.ContentRendered+=(s,e)=>{Save("Home.png");PickSource();Save("Sources.png");Close();Launcher();snap("Launcher.png");query.Text="p";snap("Matches.png");query.Text="";spot.Close();Launcher();query.Text="no match";spot.Close();Theme(true);Save("Dark.png");PickSource();Save("DarkSources.png");Close();Launcher();snap("DarkLauncher.png");query.Text="p";snap("DarkMatches.png");spot.Close();Details(apps[0]);Save("DarkDetails.png");EditItem(apps[0]);Save("Tags.png");Manage();Save("Categories.png");Close();Theme(false);Save("LightCheck.png");w.Close();};}
+ if(preview){w.Opacity=0;w.ShowInTaskbar=false;w.ShowActivated=false;w.ContentRendered+=(s,e)=>{Save("Home.png");PickSource();Save("Sources.png");Close();Launcher();snap("Launcher.png");query.Text="p";snap("Matches.png");query.Text="";spot.Close();Launcher();query.Text="no match";spot.Close();Theme(true);Save("Dark.png");PickSource();Save("DarkSources.png");Close();WindowsSettings();Save("WindowsSettings.png");Close();QuickSettings();Save("QuickSettings.png");Close();page=4;Refresh();Save("Space.png");page=0;Refresh();Launcher();snap("DarkLauncher.png");query.Text="p";snap("DarkMatches.png");spot.Close();Details(apps[0]);Save("DarkDetails.png");EditItem(apps[0]);Save("Tags.png");Manage();Save("Categories.png");Close();Theme(false);Save("LightCheck.png");w.Close();};}
  if(!preview)Microsoft.Win32.SystemEvents.UserPreferenceChanged+=PreferenceChanged;
  app.Run(w);
  if(!preview)Microsoft.Win32.SystemEvents.UserPreferenceChanged-=PreferenceChanged;}
- [STAThread]static void Main(string[] args){try{using var instance=new Mutex(true,@"Local\AppBoxDesktopStage1",out var first);if(first||args.Contains("--preview"))new Demo().Start(args.Contains("--preview"));else MessageBox.Show("AppBox 已在运行。");}catch(Exception e){if(args.Contains("--preview"))File.WriteAllText("error.txt",e.ToString());else MessageBox.Show(e.Message,"AppBox");Environment.ExitCode=1;}}
+ [STAThread]static void Main(string[] args){try{using var instance=new Mutex(true,@"Local\AppBoxDesktopStage1",out var first);if(first||args.Contains("--preview"))new Demo().Start(args.Contains("--preview"));else Forward(args);}catch(Exception e){if(args.Contains("--preview"))File.WriteAllText("error.txt",e.ToString());else MessageBox.Show(e.Message,"AppBox");Environment.ExitCode=1;}}
 }

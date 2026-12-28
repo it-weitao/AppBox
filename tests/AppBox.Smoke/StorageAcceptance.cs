@@ -47,6 +47,15 @@ static class StorageAcceptance
                 await catalog.RestoreAsync(backup, other, true);
                 if (Storage.Usage(p).Data != 11) throw new Exception("rollback");
                 Console.WriteLine("PASS snapshot restored");
+                var interrupted = p.DirectoryPath + ".previous-" + Guid.NewGuid().ToString("N");
+                catalog.Set("storage-transition", System.Text.Json.JsonSerializer.Serialize(new { Before = p, After = p, Previous = interrupted }));
+                Directory.Move(p.DirectoryPath, interrupted);
+                await catalog.RepairAsync();
+                if (catalog.NeedsRecovery || !File.Exists(p.Exe)) throw new Exception("interrupted restore repair");
+                catalog.Set("storage-transition", System.Text.Json.JsonSerializer.Serialize(new { Before = previous, After = p, Previous = (string?)null }));
+                await catalog.RepairAsync();
+                if (catalog.NeedsRecovery || catalog.All().Single() != p) throw new Exception("migration repair");
+                Console.WriteLine("PASS interrupted restore and relocation repair");
                 var native = catalog.RegisterNative(Path.Combine(src, "Sample.exe"));
                 catalog.Set("library", $"<library><app id=\"{p.Id}\" fav=\"true\">example</app></library>");
                 string full = await catalog.BackupAsync(Path.Combine(root, "snapshots"));

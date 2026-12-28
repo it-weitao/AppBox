@@ -22,9 +22,9 @@ public record Package(string Id, string Root, string Entry, string Name, string 
                 !Imports.LocalExe(Entry)) throw new InvalidDataException("原生入口不合法。");
             return;
         }
-        if (Kind is not ("portable" or "folder" or "exe" or "msi" or "payload") || !Regex.IsMatch(Id, @"\AAppBox[0-9a-f]{24}\z") || !Path.IsPathFullyQualified(Root)
+        if (Kind is not ("portable" or "folder" or "exe" or "msi" or "payload") || !Regex.IsMatch(Id, @"\AAppBox[0-9a-f]{24}\z") || !Regex.IsMatch(Root, @"^[a-zA-Z]:\\") || Path.GetFullPath(Root) != Root || Root.IndexOfAny(['%', '*', '?', '\r', '\n']) >= 0
             || !Path.GetFullPath(Exe).StartsWith((Installed ? Box : ProgramPath) + "\\", StringComparison.OrdinalIgnoreCase)
-            || Path.IsPathRooted(Entry) || !Entry.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            || Path.IsPathRooted(Entry) || Entry.Contains(':') || Entry.Split('\\','/').Any(x => x is "" or "." or "..") || !Entry.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("应用记录不合法。");
         CheckPath(DirectoryPath);
     }
@@ -136,6 +136,7 @@ public sealed partial class Catalog : IDisposable
     public async Task<Package> ImportAsync(string source, string folder, CancellationToken token = default,
         Func<IReadOnlyList<string>,Task<string?>>? choose = null, Task? finish = null, bool extractMsi = true, string? expectedKind = null)
     {
+        if (NeedsRecovery) throw new IOException("请先修复中断的存储操作。");
         source = Path.GetFullPath(source);
         var kind = Imports.Kind(source);
         if (kind == "msi" && extractMsi) kind = "payload";
@@ -200,6 +201,7 @@ public sealed partial class Catalog : IDisposable
     public async Task RemoveAsync(Package p)
     {
         p.Check();
+        if (NeedsRecovery) throw new IOException("请先修复中断的存储操作。");
         var record = All().Single(x => x.Id == p.Id);
         if (record.Native) { Forget(record.Id); return; }
         if (record.Root != p.Root || record.Kind != p.Kind) throw new IOException("目录归属不符。");

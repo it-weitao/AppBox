@@ -9,6 +9,7 @@
   <Nullable>disable</Nullable>
  </PropertyGroup>
  <ItemGroup>
+  <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms"/>
   <Resource Include="AppBox.ico"/>
   <EmbeddedResource Include="App.xaml" LogicalName="App.xaml"/>
   <ProjectReference Include="../AppBox.Core/AppBox.Core.csproj"/>

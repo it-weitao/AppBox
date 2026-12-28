@@ -34,6 +34,14 @@ partial class Demo
         int j = 0;
         foreach (var label in new[] { "程序  " + Human(programs), "数据  " + Human(data), "缓存  " + Human(cache) })
             Put("Legend", H(new Border { Width = 7, Height = 7, CornerRadius = new CornerRadius(4), Background = C(new[] { "#8A80D4", "#81B6B9", "#D9A677" }[j++]), Margin = new Thickness(0, 0, 6, 0) }, T(label + "      ", 12, "#55566A")));
+        if (page == 4)
+        {
+            var clean = B("清理已停止应用的缓存", CleanStopped);
+            clean.Foreground = C(blue);
+            clean.FontSize = 12;
+            clean.Padding = new Thickness(6, 0, 6, 0);
+            Put("Legend", clean);
+        }
     }
     void Connect()
     {
@@ -52,10 +60,11 @@ partial class Demo
             e.Handled = true;
         };
         w.Closing += (s, e) => { if (busy) e.Cancel = true; };
+        ConnectWindows();
         w.SourceInitialized += (_, _) => HookQuickActions();
-        w.Activated += (s, e) => CheckStatus();
+        w.Activated += (s, e) => CheckStatus(false);
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
-        timer.Tick += (s, e) => { if (w.IsActive) CheckStatus(); };
+        timer.Tick += (s, e) => { if (w.IsActive) CheckStatus(false); };
         timer.Start();
         w.Closed += (s, e) => { timer.Stop(); catalog.Dispose(); };
         w.KeyDown += (s, e) => { if (e.Key == Key.F5) CheckStatus(); };
@@ -76,17 +85,21 @@ partial class Demo
         }
         LoadLibrary();
     }
-    async Task<bool> ReadStatus(Item a)
+    async Task<bool> ReadStatus(Item a, bool measure = true)
     {
         var previous = (a.live, a.size, a.issue, a.dataBytes, a.cacheBytes);
         var p = a.pkg;
         try
         {
-            var bytes = await Task.Run(() => Storage.Usage(p));
-            a.programBytes = bytes.Program;
-            a.dataBytes = bytes.Data;
-            a.cacheBytes = bytes.Cache;
-            a.size = a.programBytes + a.dataBytes + a.cacheBytes;
+            if (measure || a.issue != null || DateTime.UtcNow - a.measured > TimeSpan.FromMinutes(1))
+            {
+                var bytes = await Task.Run(() => Storage.Usage(p));
+                a.measured = DateTime.UtcNow;
+                a.programBytes = bytes.Program;
+                a.dataBytes = bytes.Data;
+                a.cacheBytes = bytes.Cache;
+                a.size = a.programBytes + a.dataBytes + a.cacheBytes;
+            }
             if (p.State != "ready") a.issue = "待清理";
             else if (!File.Exists(p.Exe)) a.issue = "入口缺失";
             else { a.live = p.Native ? await Task.Run(() => Imports.Running(p)) : await new Sandboxie().ActiveAsync(p); a.issue = null; }
@@ -94,7 +107,7 @@ partial class Demo
         catch (Exception) { a.issue = "状态未知"; }
         return previous != (a.live, a.size, a.issue, a.dataBytes, a.cacheBytes);
     }
-    async void CheckStatus()
+    async void CheckStatus(bool measure = true)
     {
         if (busy || checking || testing) return;
         checking = true;
@@ -104,7 +117,7 @@ partial class Demo
             foreach (var a in apps.ToArray())
             {
                 if (busy) break;
-                changed |= await ReadStatus(a);
+                changed |= await ReadStatus(a, measure);
             }
             if (changed && !busy && w.IsLoaded)
             {

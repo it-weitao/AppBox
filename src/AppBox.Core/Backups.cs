@@ -122,11 +122,13 @@ public sealed partial class Catalog
 
     public async Task<int> RestoreAsync(string folder, string root, bool replace = false)
     {
+        if (NeedsRecovery) throw new IOException("请先修复中断的存储操作。");
         folder = Path.GetFullPath(folder);
         root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         Storage.NewLocation(root);
         var index = InspectBackup(folder);
         await Task.Run(() => VerifyBackup(folder, index));
+        if (!string.IsNullOrEmpty(index.Library)) _ = XElement.Parse(index.Library);
         var existing = All().ToDictionary(p => p.Id);
         foreach (var p in index.Apps)
         {
@@ -172,20 +174,23 @@ public sealed partial class Catalog
         var stage = target + ".restoring-" + Guid.NewGuid().ToString("N");
         var previous = target + ".previous-" + Guid.NewGuid().ToString("N");
         var engine = new Sandboxie();
-        bool swapped = false, attached = false;
+        bool swapped = false, attached = false, started = false;
         try
         {
             await Task.Run(() => Storage.CopyTree(source.DirectoryPath, stage));
+            // Prepare the new manifest before swapping so an interrupted operation is identifiable.
+            Storage.Remap(original, next, Path.Combine(stage, "sandbox"));
+            File.WriteAllText(Path.Combine(stage, "manifest.json"), JsonSerializer.Serialize(next));
+            if (old != null) await Idle(old);
+            BeginTransition(old, next, previous);
+            started = true;
             if (old != null)
             {
-                await Idle(old);
                 Directory.Move(target, previous);
             }
             Directory.Move(stage, target);
             swapped = true;
-            Storage.Remap(original, next);
             Storage.Owned(next);
-            Storage.WriteManifest(next);
             attached = await engine.Attach(next);
             Write(next);
         }
@@ -194,9 +199,11 @@ public sealed partial class Catalog
             if (attached) await engine.DetachAsync(next);
             if (swapped) Directory.Move(target, stage);
             if (Directory.Exists(previous)) Directory.Move(previous, target);
+            if (started) EndTransition();
             throw;
         }
         finally { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
+        EndTransition();
         // Keep the displaced directory for manual recovery, outside the live app name.
     }
 
@@ -204,6 +211,7 @@ public sealed partial class Catalog
     {
         root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         Storage.NewLocation(root);
+        if (NeedsRecovery) throw new IOException("请先修复中断的存储操作。");
         if (File.Exists(Path.Combine(root, Index))) throw new IOException("备份目录请使用恢复功能。");
         var apps = Path.Combine(root, "Apps");
         Package.CheckPath(apps);
@@ -219,6 +227,7 @@ public sealed partial class Catalog
             var p = saved with { Root = root, Compatible = false };
             Storage.Owned(p);
             if (!File.Exists(p.Exe)) throw new IOException("入口缺失：" + p.Name);
+            if (saved.Compatible && await engine.Exists(p)) p = p with { Compatible = true };
             bool created = await engine.Attach(p);
             try
             {

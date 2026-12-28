@@ -83,6 +83,7 @@ public static partial class Storage
     internal static void CopyTree(string source, string dest)
     {
         if (!Directory.Exists(source)) return;
+        if (Under(dest, source)) throw new IOException("目标目录不能位于源目录内。");
         var dir = new DirectoryInfo(source);
         if (dir.Attributes.HasFlag(FileAttributes.ReparsePoint)) throw new IOException("目录包含链接。");
         Directory.CreateDirectory(dest);
@@ -106,11 +107,17 @@ public static partial class Storage
             ? Path.Combine(p.Box, "user", "current", Path.GetRelativePath(profile, p.ProgramPath))
             : Path.Combine(p.Box, "drive", p.ProgramPath[..1], p.ProgramPath[3..]);
     }
-    internal static void Remap(Package source, Package target)
+    internal static void Remap(Package source, Package target, string? stagingBox = null)
     {
         if (source.Installed) return;
-        string old = Path.Combine(target.Box, Path.GetRelativePath(source.Box, Overlay(source)));
-        string next = Overlay(target);
+        source.Check();
+        target.Check();
+        stagingBox ??= target.Box;
+        string old = Path.Combine(stagingBox, Path.GetRelativePath(source.Box, Overlay(source)));
+        string next = Path.Combine(stagingBox, Path.GetRelativePath(target.Box, Overlay(target)));
+        if (!Under(old, stagingBox) || !Under(next, stagingBox)) throw new IOException("重定向目录越界。");
+        Package.CheckPath(old);
+        Package.CheckPath(next);
         if (!Directory.Exists(old) || old.Equals(next, StringComparison.OrdinalIgnoreCase)) return;
         Directory.CreateDirectory(Path.GetDirectoryName(next)!);
         Directory.Move(old, next);
@@ -148,6 +155,7 @@ public sealed partial class Catalog
     async Task<Sandboxie> Idle(Package p)
     {
         Storage.Owned(p);
+        if (NeedsRecovery) throw new IOException("请先在备份与恢复中修复中断的操作。");
         if (All().Single(x => x.Id == p.Id) != p) throw new IOException("应用记录已变化，请刷新。");
         var engine = new Sandboxie();
         await engine.Idle(p);
@@ -228,14 +236,24 @@ public sealed partial class Catalog
         Storage.WriteManifest(next);
         Storage.Owned(next);
         if (!File.Exists(next.Exe)) throw new IOException("目标入口缺失，原应用保留。");
+        BeginTransition(p, next, null);
         await engine.Relocate(p, next);
         try { Write(next); }
-        catch { await engine.Relocate(next, p); throw; }
-        await Task.Run(() =>
+        catch { await engine.Relocate(next, p); EndTransition(); throw; }
+        EndTransition();
+        try
         {
-            Storage.Owned(p);
-            Directory.Delete(p.DirectoryPath, true);
-        });
+            await Task.Run(() =>
+            {
+                Storage.Owned(p);
+                if (Directory.Exists(p.Box)) File.SetAttributes(p.Box, File.GetAttributes(p.Box) & ~FileAttributes.ReadOnly);
+                Directory.Delete(p.DirectoryPath, true);
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException("新位置已生效，旧副本未完全清理，请检查 " + p.DirectoryPath, ex);
+        }
         return next;
     }
 }
