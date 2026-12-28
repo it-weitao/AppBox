@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
  <PropertyGroup>
   <OutputType>WinExe</OutputType>
+  <ApplicationIcon>AppBox.ico</ApplicationIcon>
   <UseWPF>true</UseWPF>
   <AssemblyName>AppBox</AssemblyName>
   <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
@@ -8,6 +9,7 @@
   <Nullable>disable</Nullable>
  </PropertyGroup>
  <ItemGroup>
+  <Resource Include="AppBox.ico"/>
   <EmbeddedResource Include="App.xaml" LogicalName="App.xaml"/>
   <ProjectReference Include="../AppBox.Core/AppBox.Core.csproj"/>
  </ItemGroup>

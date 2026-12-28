@@ -215,7 +215,7 @@ partial class Demo {
  }
  void Save(string file){w.UpdateLayout();Capture(F<Grid>("Frame"),file);} void Capture(FrameworkElement root,string file){var r=new RenderTargetBitmap((int)root.ActualWidth,(int)root.ActualHeight,96,96,PixelFormats.Pbgra32);r.Render(root);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(r));using(var st=File.Create(file))png.Save(st);}
  void Start(bool preview){
- var app=new Application();Theme(!preview&&SystemDark());w=(Window)XamlReader.Load(Assembly.GetExecutingAssembly().GetManifestResourceStream("App.xaml"));w.Language=System.Windows.Markup.XmlLanguage.GetLanguage("zh-CN");
+ var app=new Application();Theme(!preview&&SystemDark());w=(Window)XamlReader.Load(Assembly.GetExecutingAssembly().GetManifestResourceStream("App.xaml"));w.Icon=BitmapFrame.Create(new Uri("pack://application:,,,/AppBox.ico"));w.Language=System.Windows.Markup.XmlLanguage.GetLanguage("zh-CN");
  testing=preview;
  if(preview){
  A("Google Chrome",@"C:\Program Files\Google\Chrome\Application\chrome.exe",5.4,true,true);
