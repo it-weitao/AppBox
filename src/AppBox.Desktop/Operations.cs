@@ -24,15 +24,16 @@ partial class Demo
     }
     void Summary()
     {
-        double programs = apps.Sum(a => a.programBytes), data = apps.Sum(a => a.dataBytes);
+        double programs = apps.Sum(a => a.programBytes), data = apps.Sum(a => a.dataBytes), cache = apps.Sum(a => a.cacheBytes);
         var parts = F<Grid>("Usage");
         parts.ColumnDefinitions[0].Width = new GridLength(programs, GridUnitType.Star);
         parts.ColumnDefinitions[1].Width = new GridLength(data, GridUnitType.Star);
-        F<TextBlock>("Total").Text = Human(programs + data);
+        parts.ColumnDefinitions[2].Width = new GridLength(cache, GridUnitType.Star);
+        F<TextBlock>("Total").Text = Human(programs + data + cache);
         F<StackPanel>("Legend").Children.Clear();
         int j = 0;
-        foreach (var label in new[] { "程序  " + Human(programs), "沙盒数据  " + Human(data) })
-            Put("Legend", H(new Border { Width = 7, Height = 7, CornerRadius = new CornerRadius(4), Background = C(new[] { "#8A80D4", "#81B6B9" }[j++]), Margin = new Thickness(0, 0, 6, 0) }, T(label + "      ", 12, "#55566A")));
+        foreach (var label in new[] { "程序  " + Human(programs), "数据  " + Human(data), "缓存  " + Human(cache) })
+            Put("Legend", H(new Border { Width = 7, Height = 7, CornerRadius = new CornerRadius(4), Background = C(new[] { "#8A80D4", "#81B6B9", "#D9A677" }[j++]), Margin = new Thickness(0, 0, 6, 0) }, T(label + "      ", 12, "#55566A")));
     }
     void Connect()
     {
@@ -75,20 +76,21 @@ partial class Demo
     }
     async Task<bool> ReadStatus(Item a)
     {
-        var previous = (a.live, a.size, a.issue, a.dataBytes);
+        var previous = (a.live, a.size, a.issue, a.dataBytes, a.cacheBytes);
         var p = a.pkg;
         try
         {
-            var bytes = await Task.Run(() => p.Measure());
+            var bytes = await Task.Run(() => Storage.Usage(p));
             a.programBytes = bytes.Program;
             a.dataBytes = bytes.Data;
-            a.size = a.programBytes + a.dataBytes;
+            a.cacheBytes = bytes.Cache;
+            a.size = a.programBytes + a.dataBytes + a.cacheBytes;
             if (p.State != "ready") a.issue = "待清理";
             else if (!File.Exists(p.Exe)) a.issue = "入口缺失";
             else { a.live = p.Native ? await Task.Run(() => Imports.Running(p)) : await new Sandboxie().ActiveAsync(p); a.issue = null; }
         }
         catch (Exception) { a.issue = "状态未知"; }
-        return previous != (a.live, a.size, a.issue, a.dataBytes);
+        return previous != (a.live, a.size, a.issue, a.dataBytes, a.cacheBytes);
     }
     async void CheckStatus()
     {

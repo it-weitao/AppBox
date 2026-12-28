@@ -54,8 +54,8 @@
 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 <StackPanel VerticalAlignment="Center" Margin="0,0,30,0"><TextBlock Text="应用占用空间" FontSize="12" Foreground="{DynamicResource Label}"/><TextBlock Name="Total" Text="0 B" FontSize="21" FontWeight="SemiBold"/></StackPanel>
 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-<Grid Name="Usage" Height="6" Background="{DynamicResource Line}"><Grid.ColumnDefinitions><ColumnDefinition Width="92*"/><ColumnDefinition Width="68*"/></Grid.ColumnDefinitions>
-<Border CornerRadius="3" Background="#8A80D4"/><Border Grid.Column="1" CornerRadius="3" Background="#81B6B9" Margin="0"/></Grid>
+<Grid Name="Usage" Height="6" Background="{DynamicResource Line}"><Grid.ColumnDefinitions><ColumnDefinition Width="92*"/><ColumnDefinition Width="68*"/><ColumnDefinition Width="0*"/></Grid.ColumnDefinitions>
+<Border CornerRadius="3" Background="#8A80D4"/><Border Grid.Column="1" CornerRadius="3" Background="#81B6B9" Margin="0"/><Border Grid.Column="2" CornerRadius="3" Background="#D9A677"/></Grid>
 <StackPanel Orientation="Horizontal" Margin="0,9,0,0" Name="Legend"/>
 </StackPanel></Grid></Border>
 <Grid Grid.Row="3" Margin="30,4,30,0"><StackPanel Name="Tabs" Orientation="Horizontal" VerticalAlignment="Center"/><Button Name="Sort" HorizontalAlignment="Right" VerticalAlignment="Center"/></Grid>

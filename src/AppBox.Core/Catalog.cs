@@ -36,16 +36,8 @@ public record Package(string Id, string Root, string Entry, string Name, string 
     }
     public (long Program, long Data) Measure()
     {
-        Check();
-        if (Native) return (0, 0);
-        static long Bytes(string dir)
-        {
-            CheckPath(dir);
-            if (!Directory.Exists(dir)) return 0;
-            var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
-            return new DirectoryInfo(dir).EnumerateFiles("*", options).Sum(f => f.Length);
-        }
-        return (Bytes(ProgramPath), Bytes(Box));
+        var usage = Storage.Usage(this);
+        return (usage.Program, usage.Data + usage.Cache);
     }
 }
 
@@ -107,7 +99,7 @@ public sealed partial class Catalog : IDisposable
         using var c = db.CreateCommand();
         c.CommandText = """
             INSERT INTO packages(id,root,entry,name,version,state,kind,compatible) VALUES($id,$root,$entry,$name,$version,$state,$kind,$compatible)
-            ON CONFLICT(id) DO UPDATE SET entry=$entry,name=$name,version=$version,state=$state,compatible=$compatible
+            ON CONFLICT(id) DO UPDATE SET root=$root,entry=$entry,name=$name,version=$version,state=$state,compatible=$compatible
             """;
         c.Parameters.AddWithValue("$id", p.Id);
         c.Parameters.AddWithValue("$root", p.Root);
